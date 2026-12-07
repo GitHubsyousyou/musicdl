@@ -477,6 +477,7 @@ function openAlbum(t) {
   let found = 0;
   albumES.addEventListener('result', ev => {
     const track = JSON.parse(ev.data);
+    tracks.set(track.token, track);
     if (track.album && track.album.toLowerCase() !== (t.album || '').toLowerCase()) return;
     found++;
     const li = document.createElement('li'); li.className = 'album-track';
