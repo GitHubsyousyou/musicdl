@@ -55,13 +55,13 @@ def _duration(value):
     except (TypeError, ValueError):
         return str(value)
 
-def _record(source, name, artist, album="", song_id="", url="", cover="", lyric="",
+def _record(source, name, artist, album="", song_id="", url="", cover="", lyric="", lyric_url="",
             duration="", bitrate="", file_size="", ext="", keyword="", index=1):
     return {
         "source": source, "song_name": str(name or "").strip(),
         "singers": str(artist or "").strip(), "album": str(album or "").strip(),
         "song_id": str(song_id or ""), "download_url": str(url or ""),
-        "cover_url": str(cover or ""), "lyric": str(lyric or ""),
+        "cover_url": str(cover or ""), "lyric": str(lyric or ""), "lyric_url": str(lyric_url or ""),
         "duration": str(duration or ""), "bitrate": str(bitrate or ""),
         "file_size": str(file_size or ""),
         "ext": (ext or _ext(url)).lower() if (ext or _ext(url)).lower() in ALLOWED_EXT else _ext(url),
@@ -87,7 +87,8 @@ def _netease(keyword, limit):
             album=_first(row, "album", "album_name", "albumname"),
             song_id=song_id, url=raw_url if raw_url.startswith("http") else "",
             cover=_first(row, "pic", "cover", "cover_url", "album_pic", "album_img"),
-            lyric=_first(row, "lyric", "lrc"),
+            lyric=_first(row, "lyric_text", "lyric_content"),
+            lyric_url=_first(row, "lrc", "lyric_url", "lyric"),
             duration=_duration(_first(row, "time", "duration", "interval", "song_time")),
             bitrate=_first(row, "bitrate", "kbps", "quality"),
             file_size=_first(row, "file_size", "filesize", "size"),
@@ -172,8 +173,45 @@ def search_source(source, keyword, limit=10):
     return provider(keyword, max(1, min(int(limit), 30)))
 
 
+def _extract_lyric(payload):
+    """Normalize plain LRC or common JSON lyric responses."""
+    if isinstance(payload, str):
+        text = payload.strip()
+        if text.startswith("{") or text.startswith("["):
+            try:
+                payload = requests.models.complexjson.loads(text)
+            except Exception:
+                return text
+        else:
+            return text
+    if isinstance(payload, dict):
+        for key in ("lyric", "lrc", "text", "content"):
+            value = payload.get(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+        data = payload.get("data")
+        if isinstance(data, str):
+            return data.strip()
+        if isinstance(data, dict):
+            return _extract_lyric(data)
+    return ""
+
+
+def _size_text(value):
+    if value in (None, ""):
+        return ""
+    if isinstance(value, (int, float)):
+        n = float(value)
+        if n <= 0:
+            return ""
+        if n < 1024 * 1024:
+            return f"{n / 1024:.1f} KB"
+        return f"{n / (1024 * 1024):.1f} MB"
+    return str(value)
+
+
 def resolve_source(track):
-    """Resolve a playable URL only when the user requests playback/download."""
+    """Load provider details using the same lazy-detail flow as MusicSquare."""
     source = track.get("source")
     keyword = track.get("keyword") or ""
     song_id = track.get("song_id") or ""
@@ -185,41 +223,73 @@ def resolve_source(track):
             response = _get("https://api.qijieya.cn/meting/", {
                 "server": "netease", "type": "url", "id": song_id
             })
-            url = response.text.strip().strip('"')
-            if url.startswith("{"):
-                try:
-                    data = response.json()
-                    url = data.get("url") or data.get("data") or ""
-                except Exception:
-                    pass
+            try:
+                data = response.json()
+                url = (data if isinstance(data, str) else
+                       data.get("url") or data.get("data") or "") if isinstance(data, (dict, str)) else ""
+            except Exception:
+                url = response.text.strip().strip('"')
+        lyric_url = track.get("lyric_url") or ""
+        if not lyric_url and song_id:
+            lyric_url = "https://api.qijieya.cn/meting/?server=netease&type=lrc&id=" + song_id
+        if not track.get("lyric") and lyric_url:
+            try:
+                track["lyric"] = _extract_lyric(_get(lyric_url).text)
+            except Exception:
+                pass
+        track["lyric_url"] = lyric_url
 
     elif source == "QQMusicClient":
         detail = _json("https://tang.api.s01s.cn/music_open_api.php", {
             "msg": keyword, "type": "json", "mid": song_id
         })
+        if isinstance(detail, dict) and isinstance(detail.get("data"), dict):
+            detail = detail["data"]
         if isinstance(detail, dict):
-            for key in ("song_play_url_sq", "song_play_url_pq", "song_play_url_accom",
-                        "song_play_url_hq", "song_play_url_standard",
-                        "song_play_url_fq", "song_play_url"):
-                if detail.get(key):
-                    url = detail[key]
-                    track["bitrate"] = detail.get("kbps_sq") or detail.get("kbps_hq") or ""
-                    track["album"] = detail.get("album_name") or detail.get("album_title") or track.get("album", "")
-                    track["cover_url"] = detail.get("album_pic") or detail.get("singer_pic") or ""
-                    track["lyric"] = detail.get("song_lyric") or detail.get("lyric") or track.get("lyric", "")
+            # Match MusicSquare: update metadata independently of URL availability.
+            track["song_name"] = _first(detail, "song_title", "song_name", "name") or track.get("song_name", "")
+            track["singers"] = _first(detail, "singer_name", "singer", "artist") or track.get("singers", "")
+            track["album"] = _first(detail, "album_name", "album_title", "album") or track.get("album", "")
+            track["cover_url"] = _first(detail, "album_pic", "album_img", "cover", "pic", "singer_pic") or track.get("cover_url", "")
+            track["lyric"] = _extract_lyric(_first(detail, "song_lyric", "lyric", "lrc")) or track.get("lyric", "")
+            track["duration"] = _duration(_first(detail, "interval", "duration", "song_time", "time")) or track.get("duration", "")
+            track["file_size"] = _size_text(_first(detail, "file_size", "filesize", "size")) or track.get("file_size", "")
+            choices = (
+                ("song_play_url_sq", "kbps_sq"),
+                ("song_play_url_pq", "kbps_pq"),
+                ("song_play_url_accom", "kbps_accom"),
+                ("song_play_url_hq", "kbps_hq"),
+                ("song_play_url_standard", "kbps_standard"),
+                ("song_play_url_fq", "kbps_fq"),
+                ("song_play_url", ""),
+            )
+            for url_key, rate_key in choices:
+                candidate = detail.get(url_key)
+                if isinstance(candidate, str) and candidate.startswith("http"):
+                    url = candidate
+                    if rate_key and detail.get(rate_key):
+                        track["bitrate"] = str(detail[rate_key]) + " kbps"
+                    elif url_key.endswith("_sq"):
+                        track["bitrate"] = "SQ"
+                    elif url_key.endswith("_pq"):
+                        track["bitrate"] = "PQ"
                     break
 
     elif source == "KuwoMusicClient":
-        detail_payload = _json("https://oiapi.net/api/Kuwo/", {
+        detail_payload = _json("https://oiapi.net/api/Kuwo", {
             "msg": keyword, "n": index, "br": 1
         })
         detail = detail_payload.get("data") if isinstance(detail_payload, dict) else None
         if isinstance(detail, dict):
-            url = detail.get("url") or ""
+            url = detail.get("url") or url
+            track["song_name"] = detail.get("song") or track.get("song_name", "")
+            track["singers"] = detail.get("singer") or track.get("singers", "")
             track["album"] = detail.get("album") or track.get("album", "")
             track["cover_url"] = detail.get("picture") or track.get("cover_url", "")
-            track["lyric"] = detail.get("lyric") or detail.get("lrc") or detail.get("lyrics") or ""
-            track["bitrate"] = detail.get("level") or detail.get("format") or ""
+            track["lyric"] = _extract_lyric(detail.get("lyric") or detail.get("lrc") or detail.get("lyrics")) or track.get("lyric", "")
+            track["duration"] = _duration(_first(detail, "duration", "time", "song_time", "interval")) or track.get("duration", "")
+            track["bitrate"] = _first(detail, "bitrate", "kbps", "level", "format") or track.get("bitrate", "")
+            track["file_size"] = _size_text(_first(detail, "file_size", "filesize", "size")) or track.get("file_size", "")
 
     elif source == "JooxMusicClient":
         detail_payload = _json("https://apicx.asia/api/joox_music", {
@@ -232,15 +302,16 @@ def resolve_source(track):
                      "OGG 320", "MP3 320", "AAC 192", "OGG 192",
                      "MP3 128", "AAC 96", "AAC 48")
             for quality in order:
-                if links.get(quality):
-                    url = links[quality]
+                candidate = links.get(quality)
+                if isinstance(candidate, str) and candidate.startswith("http"):
+                    url = candidate
                     track["bitrate"] = quality
                     break
+            track["song_name"] = detail.get("歌曲名称") or track.get("song_name", "")
+            track["singers"] = detail.get("歌手") or track.get("singers", "")
             track["album"] = detail.get("专辑") or track.get("album", "")
-            track["lyric"] = detail.get("歌词内容") or track.get("lyric", "")
+            track["lyric"] = _extract_lyric(detail.get("歌词内容")) or track.get("lyric", "")
 
-    if not isinstance(url, str) or not url.startswith("http"):
-        raise ValueError("该音乐源暂时没有返回可播放地址")
-    track["download_url"] = url
-    track["ext"] = _ext(url, track.get("ext") or "mp3")
+    track["download_url"] = url if isinstance(url, str) and url.startswith("http") else ""
+    track["ext"] = _ext(track["download_url"], track.get("ext") or "mp3")
     return track
