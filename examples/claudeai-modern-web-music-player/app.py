@@ -20,6 +20,7 @@ import uuid
 import json
 import queue
 import threading
+from concurrent.futures import ThreadPoolExecutor
 import requests
 from flask import Flask, request, Response, jsonify, send_from_directory, stream_with_context
 
@@ -34,8 +35,8 @@ STATIC_DIR = os.path.join(HERE, 'static')
 DOWNLOAD_DIR = os.path.join(HERE, 'downloads')
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 
-# All sources we expose. Only Migu is enabled by default (per requirement);
-# the others are one toggle away in the UI.
+# Broad source catalog. Six mainstream Chinese sources are enabled by default;
+# optional international, indie, aggregator and AI sources can be selected in the UI.
 SUPPORTED_SOURCES = {
     # 中文主流平台
     'MiguMusicClient': {'label': '咪咕音乐', 'short': 'Migu', 'default': True, 'group': 'cn'},
@@ -202,17 +203,16 @@ def _track_payload(song_info, token):
 # streaming search: drive musicdl per result, emit each track as it resolves
 # ---------------------------------------------------------------------------
 def search_stream(keyword, sources):
-    '''Generator yielding SSE messages. Every source runs concurrently; each
-    resolved track is pushed the moment musicdl appends it to its result list.'''
+    '''Yield each resolved result immediately while limiting source-level concurrency.'''
     out = queue.Queue()
     seen_identifiers = set()
     seen_lock = threading.Lock()
-    active = {'n': 0}
 
     def emit(event, data):
-        out.put(f'event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n')
+        out.put(f'event: {event}\\ndata: {json.dumps(data, ensure_ascii=False)}\\n\\n')
 
     def run_source(source):
+        emit('source_start', {'source': source, 'label': SUPPORTED_SOURCES[source]['label']})
         try:
             client = MANAGER.client(source)
             progress = _NullProgress()
@@ -236,44 +236,43 @@ def search_stream(keyword, sources):
             cursors = [0] * len(buckets)
             count = 0
             while True:
-                drained = _drain(buckets, cursors, source, seen_identifiers, seen_lock, emit)
-                count += drained
+                count += _drain(buckets, cursors, source, seen_identifiers, seen_lock, emit)
                 alive = any(t.is_alive() for t in threads)
                 if not alive or time.time() > deadline:
                     break
                 time.sleep(0.12)
-            # final flush of anything that landed at the very end
             count += _drain(buckets, cursors, source, seen_identifiers, seen_lock, emit)
             timed_out = any(t.is_alive() for t in threads)
             emit('source_done', {'source': source, 'count': count, 'timed_out': timed_out})
         except Exception as err:
             emit('source_error', {'source': source, 'message': str(err)})
-        finally:
-            with seen_lock:
-                active['n'] -= 1
-                if active['n'] == 0:
-                    out.put(None)  # sentinel: all sources finished
 
     valid = [s for s in SOURCE_ORDER if s in sources]
     if not valid:
-        yield 'event: done\ndata: {"count": 0}\n\n'
+        yield 'event: done\\ndata: {"count": 0}\\n\\n'
         return
 
-    active['n'] = len(valid)
-    for source in valid:
-        emit('source_start', {'source': source,
-                              'label': SUPPORTED_SOURCES[source]['label']})
-        threading.Thread(target=run_source, args=(source,), daemon=True).start()
-
-    total = 0
-    while True:
-        msg = out.get()
-        if msg is None:
-            break
-        if msg.startswith('event: result'):
-            total += 1
-        yield msg
-    yield f'event: done\ndata: {{"count": {total}}}\n\n'
+    # Avoid creating dozens of simultaneous source threads when the user selects all.
+    with ThreadPoolExecutor(max_workers=min(8, len(valid))) as pool:
+        futures = [pool.submit(run_source, source) for source in valid]
+        total = 0
+        while True:
+            try:
+                msg = out.get(timeout=0.25)
+                if msg.startswith('event: result'):
+                    total += 1
+                yield msg
+            except queue.Empty:
+                if all(f.done() for f in futures):
+                    break
+        for future in futures:
+            future.result()
+        while not out.empty():
+            msg = out.get_nowait()
+            if msg.startswith('event: result'):
+                total += 1
+            yield msg
+    yield f'event: done\\ndata: {{"count": {total}}}\\n\\n'
 
 
 def _safe_search(client, keyword, url, bucket, progress):
