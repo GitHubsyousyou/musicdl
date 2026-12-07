@@ -32,9 +32,19 @@
 </header>
 
 <div class="sourcebar">
-  <span class="sourcebar-label">音乐源</span>
+  <div class="sourcebar-top">
+    <span class="sourcebar-label">音乐源</span>
+    <div class="source-presets">
+      <button type="button" data-preset="cn">中文常用</button>
+      <button type="button" data-preset="global">国际平台</button>
+      <button type="button" data-preset="indie">独立音乐</button>
+      <button type="button" data-preset="aggregate">聚合源</button>
+      <button type="button" data-preset="ai">AI音乐</button>
+      <button type="button" data-preset="all">全部</button>
+    </div>
+    <span class="sourcebar-hint" id="searchStatus"></span>
+  </div>
   <div class="chips" id="chips"></div>
-  <span class="sourcebar-hint" id="searchStatus"></span>
 </div>
 
 <main class="results-wrap">
@@ -110,6 +120,7 @@
         <svg class="ic-pause" viewBox="0 0 24 24" width="22" height="22" hidden><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg>
       </button>
       <button id="nextBtn" class="t-btn" aria-label="下一首"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M17 5v14M5 5l10 7L5 19z" fill="currentColor"/></svg></button>
+      <button id="modeBtn" class="mode-btn" type="button" title="播放模式：列表循环">列表循环</button>
     </div>
     <div class="seek">
       <span class="time" id="curTime">0:00</span>
