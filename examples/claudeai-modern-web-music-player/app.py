@@ -68,6 +68,8 @@ class TrackRegistry:
                 'source': source,
                 'headers': headers,
                 'cookies': cookies,
+                'metadata_loaded': False,
+                'details_lock': threading.Lock(),
             }
         return token
 
@@ -80,33 +82,51 @@ REGISTRY = TrackRegistry()
 
 
 def _resolve_entry(entry):
-    """Resolve a provider URL lazily, when playback or download is requested."""
+    """Fetch provider details once, following MusicSquare's lazy-detail workflow."""
     song = entry['song_info']
-    current = getattr(song, 'download_url', '') or ''
-    if isinstance(current, str) and current.startswith('http'):
-        return current
-    request_data = {
-        'source': entry['source'],
-        'keyword': getattr(song, 'search_keyword', ''),
-        'source_index': getattr(song, 'source_index', 1),
-        'song_id': getattr(song, 'song_id', ''),
-        'download_url': current,
-        'ext': getattr(song, 'ext', 'mp3'),
-        'album': getattr(song, 'album', ''),
-        'cover_url': getattr(song, 'cover_url', ''),
-        'lyric': getattr(song, 'lyric', ''),
-        'bitrate': getattr(song, 'bitrate', ''),
-    }
-    resolved = resolve_source(request_data)
-    song.download_url = resolved.get('download_url', '')
-    song.ext = resolved.get('ext') or song.ext
-    song.album = resolved.get('album') or song.album
-    song.cover_url = resolved.get('cover_url') or song.cover_url
-    song.lyric = resolved.get('lyric') or song.lyric
-    song.bitrate = resolved.get('bitrate') or song.bitrate
-    entry['headers'] = resolved.get('headers') or entry.get('headers') or {'User-Agent': 'Mozilla/5.0'}
-    entry['cookies'] = {}
-    return song.download_url
+    with entry.get('details_lock', threading.Lock()):
+        if entry.get('metadata_loaded'):
+            return getattr(song, 'download_url', '') or ''
+        request_data = {
+            'source': entry['source'],
+            'keyword': getattr(song, 'search_keyword', ''),
+            'source_index': getattr(song, 'source_index', 1),
+            'song_id': getattr(song, 'song_id', ''),
+            'download_url': getattr(song, 'download_url', '') or '',
+            'ext': getattr(song, 'ext', 'mp3'),
+            'album': getattr(song, 'album', ''),
+            'cover_url': getattr(song, 'cover_url', ''),
+            'lyric': getattr(song, 'lyric', ''),
+            'lyric_url': getattr(song, 'lyric_url', ''),
+            'bitrate': getattr(song, 'bitrate', ''),
+            'duration': getattr(song, 'duration', ''),
+            'file_size': getattr(song, 'file_size', ''),
+            'song_name': getattr(song, 'song_name', ''),
+            'singers': getattr(song, 'singers', ''),
+        }
+        resolved = resolve_source(request_data)
+        for field in ('song_name', 'singers', 'album', 'ext', 'bitrate',
+                      'file_size', 'duration', 'cover_url', 'lyric',
+                      'lyric_url', 'download_url'):
+            value = resolved.get(field)
+            if value not in (None, ''):
+                setattr(song, field, value)
+        entry['headers'] = resolved.get('headers') or entry.get('headers') or {'User-Agent': 'Mozilla/5.0'}
+        entry['cookies'] = {}
+        entry['metadata_loaded'] = True
+
+        # Use the real HTTP Content-Length when available; never estimate a file size.
+        if not getattr(song, 'file_size', '') and getattr(song, 'download_url', ''):
+            try:
+                head = requests.head(song.download_url, headers=entry['headers'],
+                                     allow_redirects=True, timeout=(4, 8), verify=False)
+                length = int(head.headers.get('Content-Length') or 0)
+                if length > 0:
+                    song.file_size = (f'{length / 1048576:.1f} MB' if length >= 1048576
+                                      else f'{length / 1024:.1f} KB')
+            except Exception:
+                pass
+        return getattr(song, 'download_url', '') or ''
 
 
 def _track_payload(song_info, token):
@@ -406,21 +426,49 @@ def api_stream(token):
                     headers=resp_headers)
 
 
+@app.route('/api/details/<token>')
+def api_details(token):
+    """Resolve artwork, album, duration, quality and lyrics for the selected track."""
+    entry = REGISTRY.get(token)
+    if not entry:
+        return jsonify({'error': '曲目已过期，请重新搜索'}), 404
+    try:
+        _resolve_entry(entry)
+    except Exception as err:
+        payload = _track_payload(entry['song_info'], token)
+        payload['details_error'] = str(err)
+        return jsonify(payload)
+    return jsonify(_track_payload(entry['song_info'], token))
+
+
 @app.route('/api/cover/<token>')
 def api_cover(token):
-    '''Proxy cover art (some hosts block hotlinking / need referer).'''
+    """Proxy cover art after lazy provider details have been loaded."""
     entry = REGISTRY.get(token)
     if not entry:
         return '', 404
+    try:
+        _resolve_entry(entry)
+    except Exception:
+        pass
     url = getattr(entry['song_info'], 'cover_url', None)
     if not isinstance(url, str) or not url.startswith('http'):
         return '', 404
+    source = entry.get('source')
+    referer = ('https://y.qq.com/' if source == 'QQMusicClient' else
+               'https://www.kuwo.cn/' if source == 'KuwoMusicClient' else
+               'https://music.163.com/' if source == 'NeteaseMusicClient' else
+               'https://www.joox.com/')
     try:
-        up = requests.get(url, headers={'User-Agent': entry['headers'].get('User-Agent', 'Mozilla/5.0')},
-                          timeout=(10, 20), verify=False)
-        return Response(up.content, status=up.status_code,
-                        headers={'Content-Type': up.headers.get('Content-Type', 'image/jpeg'),
-                                 'Cache-Control': 'public, max-age=86400'})
+        up = requests.get(url, headers={
+            'User-Agent': entry['headers'].get('User-Agent', 'Mozilla/5.0'),
+            'Referer': referer,
+        }, timeout=(10, 20), verify=False)
+        if not up.ok or not up.content:
+            return '', 404
+        return Response(up.content, headers={
+            'Content-Type': up.headers.get('Content-Type', 'image/jpeg'),
+            'Cache-Control': 'public, max-age=86400'})
     except Exception:
         return '', 502
 
@@ -430,6 +478,10 @@ def api_lyric(token):
     entry = REGISTRY.get(token)
     if not entry:
         return jsonify({'lyric': ''})
+    try:
+        _resolve_entry(entry)
+    except Exception:
+        pass
     return jsonify({'lyric': getattr(entry['song_info'], 'lyric', '') or ''})
 
 
