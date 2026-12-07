@@ -186,6 +186,7 @@ def search_stream(keyword, sources):
                     duration=item.get('duration') or '',
                     cover_url=item.get('cover_url') or '',
                     lyric=item.get('lyric') or '',
+                    lyric_url=item.get('lyric_url') or '',
                     download_url=item.get('download_url') or '',
                     default_download_headers=item.get('headers') or {'User-Agent': 'Mozilla/5.0'},
                     default_download_cookies={},
