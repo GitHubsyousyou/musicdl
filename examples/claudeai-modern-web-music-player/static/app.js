@@ -489,7 +489,7 @@ function trackDownload(id, item, btn) {
       const openBtn = document.createElement('button');
       openBtn.type = 'button';
       openBtn.className = 'dl-save';
-      openBtn.textContent = '↗ 打开文件位置';
+      openBtn.textContent = '↗ 打开下载目录';
       openBtn.onclick = async () => {
         openBtn.disabled = true;
         try {
