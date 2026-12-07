@@ -32,8 +32,7 @@ STATIC_DIR = os.path.join(HERE, 'static')
 DOWNLOAD_DIR = os.path.join(HERE, 'downloads')
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 
-# Broad source catalog. Six mainstream Chinese sources are enabled by default;
-# optional international, indie, aggregator and AI sources can be selected in the UI.
+# Core provider set follows the four sources implemented by MusicSquare.
 SUPPORTED_SOURCES = {
     'NeteaseMusicClient': {'label': '网易云音乐', 'short': 'Netease', 'default': True, 'group': 'cn'},
     'QQMusicClient': {'label': 'QQ音乐', 'short': 'QQ', 'default': True, 'group': 'cn'},
@@ -43,8 +42,6 @@ SUPPORTED_SOURCES = {
 
 SOURCE_ORDER = list(SUPPORTED_SOURCES.keys())
 
-SEARCH_SIZE_PER_SOURCE = 3       # resolve fewer tracks per source for faster first results
-PER_SOURCE_TIMEOUT = 35          # allow time for upstream audio URL resolution
 RESULT_EXT_TO_MIME = {
     'mp3': 'audio/mpeg', 'flac': 'audio/flac', 'wav': 'audio/wav',
     'm4a': 'audio/mp4', 'aac': 'audio/aac', 'ape': 'audio/x-ape', 'ogg': 'audio/ogg',
@@ -104,7 +101,7 @@ def _track_payload(song_info, token):
 
 
 # ---------------------------------------------------------------------------
-# streaming search: drive musicdl per result, emit each track as it resolves
+# streaming search: use provider-specific MusicSquare adapters
 # ---------------------------------------------------------------------------
 def search_stream(keyword, sources):
     '''Search the four providers used by MusicSquare and stream normalized results.'''
@@ -119,7 +116,7 @@ def search_stream(keyword, sources):
         label = SUPPORTED_SOURCES[source]['label']
         emit('source_start', {'source': source, 'label': label})
         try:
-            results = search_source(source, keyword, limit=10)
+            results = search_source(source, keyword, limit=6)
             count = 0
             for item in results:
                 key = (source, item.get('song_id') or item.get('song_name'), item.get('singers'))
@@ -182,7 +179,7 @@ def search_stream(keyword, sources):
 
 
 # ---------------------------------------------------------------------------
-# downloads: chunked, with live progress, using the musicdl-resolved URL
+# downloads: chunked, with live progress, using the provider-resolved URL
 # ---------------------------------------------------------------------------
 DOWNLOADS = {}
 DL_LOCK = threading.Lock()
