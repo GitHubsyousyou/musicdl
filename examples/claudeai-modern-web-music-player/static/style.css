@@ -233,3 +233,35 @@ body{display:grid;grid-template-rows:auto auto 1fr var(--player-h);height:100vh}
 @media (prefers-reduced-motion:reduce){
   *{animation:none!important;transition:none!important}
 }
+
+
+/* ---------- enhanced search results ---------- */
+.album-link{color:var(--text);text-align:left;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:underline;text-decoration-color:rgba(255,180,107,.35);text-underline-offset:3px}
+.album-link:hover{color:var(--amber);text-decoration-color:var(--amber)}
+.album-link:disabled{opacity:.45;text-decoration:none;cursor:default}
+.r-size{font-size:11px;line-height:1.35}
+.r-size small{display:block;color:var(--muted);font-size:10px;margin-top:2px}
+.r-act .a-copy{font-size:10px;color:var(--muted);padding:5px 7px;border:1px solid var(--line-2);border-radius:6px}
+.r-act .a-copy:hover{color:var(--text);border-color:var(--amber)}
+/* ---------- album detail dialog ---------- */
+.album-modal{display:none;position:fixed;inset:0;z-index:30;align-items:center;justify-content:center;padding:24px}
+.album-modal.open{display:flex}
+.album-backdrop{position:absolute;inset:0;background:rgba(5,4,10,.76);backdrop-filter:blur(8px)}
+.album-dialog{position:relative;width:min(680px,100%);max-height:min(78vh,760px);overflow:auto;background:var(--ink-2);border:1px solid var(--line-2);border-radius:18px;padding:24px;box-shadow:0 24px 90px rgba(0,0,0,.5)}
+.album-dialog-head{display:flex;justify-content:space-between;gap:20px;align-items:flex-start}
+.album-dialog-head h2{font-family:var(--font-d);font-size:24px;margin-top:4px}
+.album-dialog-head p,.album-note{color:var(--muted);font-size:12px;margin-top:5px}
+.album-dialog-head button{font-size:20px;color:var(--muted);padding:3px 8px}
+.eyebrow{font:10px var(--font-m);letter-spacing:2px;color:var(--amber)}
+.album-dialog-actions{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0}
+.album-platform-link{font-size:12px;color:var(--text);text-decoration:none;border:1px solid var(--line-2);border-radius:8px;padding:8px 11px;background:var(--ink-3)}
+.album-platform-link:hover{border-color:var(--amber);color:var(--amber)}
+.album-track-heading{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding-top:16px;font-size:13px;font-weight:600}
+.album-track-heading span{font-size:11px;color:var(--muted);font-weight:400}
+.album-track-list{list-style:none;margin-top:10px;display:grid;gap:6px}
+.album-track{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border-radius:9px;background:var(--ink-3)}
+.album-track strong{display:block;font-size:13px;font-weight:500}
+.album-track small{display:block;color:var(--muted);font-size:10px;margin-top:4px}
+.album-track button{font-size:11px;color:var(--amber);border:1px solid var(--line-2);border-radius:7px;padding:6px 10px}
+.album-note{line-height:1.6;margin-top:14px}
+@media(max-width:700px){.album-modal{padding:10px}.album-dialog{padding:18px}.r-act .a-copy{display:none}}
