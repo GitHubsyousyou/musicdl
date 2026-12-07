@@ -214,21 +214,28 @@ def search_stream(keyword, sources):
         out.put(f'event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n')
 
     def run_source(source):
-        emit('source_start', {'source': source, 'label': SUPPORTED_SOURCES[source]['label']})
+        label = SUPPORTED_SOURCES[source]['label']
+        emit('source_start', {'source': source, 'label': label})
         try:
             client = MANAGER.client(source)
             progress = _NullProgress()
+            log_path = getattr(getattr(client, 'logger_handle', None), 'log_file_path', None)
             try:
                 search_urls = client._constructsearchurls(keyword=keyword, rule={}, request_overrides={})
             except Exception as err:
-                emit('source_error', {'source': source, 'message': str(err)})
+                emit('source_error', {'source': source, 'label': label, 'message': '生成搜索地址失败：' + str(err)})
+                return
+            if not search_urls:
+                emit('source_error', {'source': source, 'label': label, 'message': '音乐源没有生成任何搜索地址'})
                 return
             buckets = [[] for _ in search_urls]
+            errors = []
+            error_lock = threading.Lock()
             threads = []
             for i, url in enumerate(search_urls):
                 t = threading.Thread(
                     target=_safe_search,
-                    args=(client, keyword, url, buckets[i], progress),
+                    args=(client, keyword, url, buckets[i], progress, errors, error_lock),
                     daemon=True,
                 )
                 t.start()
@@ -245,9 +252,16 @@ def search_stream(keyword, sources):
                 time.sleep(0.12)
             count += _drain(buckets, cursors, source, seen_identifiers, seen_lock, emit)
             timed_out = any(t.is_alive() for t in threads)
-            emit('source_done', {'source': source, 'count': count, 'timed_out': timed_out})
+            raw_count = sum(len(bucket) for bucket in buckets)
+            log_errors = _read_source_log_errors(log_path, source)
+            details = (errors + log_errors)[-4:]
+            emit('source_done', {
+                'source': source, 'label': label, 'count': count,
+                'raw_count': raw_count, 'url_count': len(search_urls),
+                'timed_out': timed_out, 'errors': details
+            })
         except Exception as err:
-            emit('source_error', {'source': source, 'message': str(err)})
+            emit('source_error', {'source': source, 'label': label, 'message': str(err)})
 
     valid = [s for s in SOURCE_ORDER if s in sources]
     if not valid:
@@ -277,12 +291,38 @@ def search_stream(keyword, sources):
     yield f'event: done\ndata: {{"count": {total}}}\n\n'
 
 
-def _safe_search(client, keyword, url, bucket, progress):
+def _safe_search(client, keyword, url, bucket, progress, errors=None, error_lock=None):
     try:
         client._search(keyword=keyword, search_url=url, request_overrides={},
                 song_infos=bucket, progress=progress)
+    except Exception as err:
+        if errors is not None:
+            message = f'{type(err).__name__}: {err}'
+            if error_lock:
+                with error_lock:
+                    errors.append(message)
+            else:
+                errors.append(message)
+
+
+def _read_source_log_errors(log_path, source):
+    '''Read recent musicdl errors for one source without exposing request URLs.'''
+    if not log_path or not os.path.isfile(log_path):
+        return []
+    try:
+        with open(log_path, 'r', encoding='utf-8', errors='replace') as fp:
+            lines = fp.readlines()[-800:]
+        found = []
+        for line in lines:
+            if source not in line or 'Error:' not in line:
+                continue
+            message = line.split('Error:', 1)[1].strip()
+            message = message.split(')', 1)[0].strip()
+            if message and message not in found:
+                found.append(message[:240])
+        return found[-4:]
     except Exception:
-        pass
+        return []
 
 
 def _drain(buckets, cursors, source, seen, lock, emit):
