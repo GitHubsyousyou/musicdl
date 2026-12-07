@@ -234,6 +234,8 @@ async function play(token) {
     if (response.ok) {
       const details = await response.json();
       Object.assign(t, details);
+      $('#npTitle').textContent = t.song_name || '';
+      $('#npArtist').textContent = t.singers || '';
       updateTrackMetadata(t);
     }
   } catch (err) {
