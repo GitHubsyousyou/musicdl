@@ -6,6 +6,7 @@ track is played or downloaded, matching MusicSquare's search/detail workflow.
 from urllib.parse import urlparse, parse_qs
 from concurrent.futures import ThreadPoolExecutor
 import requests
+import json
 
 TIMEOUT = (8, 18)
 HEADERS = {
@@ -179,7 +180,7 @@ def _extract_lyric(payload):
         text = payload.strip()
         if text.startswith("{") or text.startswith("["):
             try:
-                payload = requests.models.complexjson.loads(text)
+                payload = json.loads(text)
             except Exception:
                 return text
         else:
