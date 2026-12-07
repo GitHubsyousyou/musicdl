@@ -374,20 +374,6 @@ $('#lyricsToggle').onclick = () => {
 };
 $('#lyricsClose').onclick = () => { $('#lyricsPanel').classList.remove('open'); $('#lyricsToggle').classList.remove('on'); };
 
-$('#lyricsCopy').onclick = async () => {
-  if (!lyricLines.length) { toast('当前没有可复制的歌词'); return; }
-  const text = lyricLines.map(line => line.text).join('\n');
-  try {
-    await navigator.clipboard.writeText(text);
-    toast('歌词已复制');
-  } catch {
-    const area = document.createElement('textarea');
-    area.value = text; area.style.position = 'fixed'; area.style.opacity = '0';
-    document.body.appendChild(area); area.select();
-    const ok = document.execCommand('copy'); area.remove();
-    toast(ok ? '歌词已复制' : '复制失败，请检查剪贴板权限');
-  }
-};
 
 /* ------------------------------------------------------------------ */
 /* downloads                                                           */
@@ -453,10 +439,23 @@ function trackDownload(id, item, btn) {
       bar.style.width = '100%';
       prog.textContent = mb(d.total || done);
       s.textContent = '完成';
-      const a = document.createElement('a');
-      a.className = 'dl-save'; a.href = `/api/file/${id}`; a.textContent = '↓ 保存到本地';
-      a.setAttribute('download', '');
-      item.appendChild(a);
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'dl-save';
+      openBtn.textContent = '↗ 打开文件位置';
+      openBtn.onclick = async () => {
+        openBtn.disabled = true;
+        try {
+          const result = await fetch('/api/reveal-file/' + id, { method: 'POST' }).then(r => r.json());
+          if (!result.ok) throw new Error(result.error || '无法打开文件位置');
+          toast('已在文件夹中定位歌曲');
+        } catch (err) {
+          toast('打开文件位置失败：' + (err.message || '请稍后重试'));
+        } finally {
+          openBtn.disabled = false;
+        }
+      };
+      item.appendChild(openBtn);
       es.close(); if (btn) btn.classList.remove('busy');
       toast('下载完成：' + (d.name || ''));
     }
