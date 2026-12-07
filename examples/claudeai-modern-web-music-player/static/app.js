@@ -12,6 +12,23 @@ let searchES = null;
 let sources = [];
 
 /* ------------------------------------------------------------------ */
+/* open downloads folder                                                */
+/* ------------------------------------------------------------------ */
+$('#openDownloadsBtn').addEventListener('click', async () => {
+  const btn = $('#openDownloadsBtn');
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/open-downloads', { method: 'POST' }).then(r => r.json());
+    if (!res.ok) throw new Error(res.error || '无法打开下载目录');
+    toast('已打开下载目录');
+  } catch (err) {
+    toast('打开下载目录失败：' + (err.message || '请稍后重试'));
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+/* ------------------------------------------------------------------ */
 /* sources / chips                                                     */
 /* ------------------------------------------------------------------ */
 async function loadSources() {
