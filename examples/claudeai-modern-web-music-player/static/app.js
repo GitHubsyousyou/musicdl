@@ -493,11 +493,11 @@ function trackDownload(id, item, btn) {
       openBtn.onclick = async () => {
         openBtn.disabled = true;
         try {
-          const result = await fetch('/api/reveal-file/' + id, { method: 'POST' }).then(r => r.json());
-          if (!result.ok) throw new Error(result.error || '无法打开文件位置');
-          toast('已在文件夹中定位歌曲');
+          const result = await fetch('/api/open-downloads', { method: 'POST' }).then(r => r.json());
+          if (!result.ok) throw new Error(result.error || '无法打开下载文件夹');
+          toast('已打开下载文件夹');
         } catch (err) {
-          toast('打开文件位置失败：' + (err.message || '请稍后重试'));
+          toast('打开下载文件夹失败：' + (err.message || '请稍后重试'));
         } finally {
           openBtn.disabled = false;
         }
