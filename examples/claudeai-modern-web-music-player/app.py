@@ -80,8 +80,8 @@ SUPPORTED_SOURCES = {
 
 SOURCE_ORDER = list(SUPPORTED_SOURCES.keys())
 
-SEARCH_SIZE_PER_SOURCE = 5       # quicker first results; fewer tracks resolved per source
-PER_SOURCE_TIMEOUT = 18          # cap slow sources so they do not hold the search open
+SEARCH_SIZE_PER_SOURCE = 3       # resolve fewer tracks per source for faster first results
+PER_SOURCE_TIMEOUT = 35          # allow time for upstream audio URL resolution
 RESULT_EXT_TO_MIME = {
     'mp3': 'audio/mpeg', 'flac': 'audio/flac', 'wav': 'audio/wav',
     'm4a': 'audio/mp4', 'aac': 'audio/aac', 'ape': 'audio/x-ape', 'ogg': 'audio/ogg',
@@ -100,6 +100,8 @@ class ClientManager:
         cfg = {
             s: {
                 'search_size_per_source': SEARCH_SIZE_PER_SOURCE,
+                'search_size_per_page': SEARCH_SIZE_PER_SOURCE,
+                'strict_limit_search_size_per_page': True,
                 'disable_print': True
             }
             for s in SUPPORTED_SOURCES
