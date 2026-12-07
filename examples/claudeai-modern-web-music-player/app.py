@@ -37,7 +37,7 @@ SUPPORTED_SOURCES = {
     'NeteaseMusicClient': {'label': '网易云音乐', 'short': 'Netease', 'default': True, 'group': 'cn'},
     'QQMusicClient': {'label': 'QQ音乐', 'short': 'QQ', 'default': True, 'group': 'cn'},
     'KuwoMusicClient': {'label': '酷我音乐', 'short': 'Kuwo', 'default': True, 'group': 'cn'},
-    'JooxMusicClient': {'label': 'JOOX', 'short': 'JOOX', 'default': True, 'group': 'global'},
+    'JooxMusicClient': {'label': 'JOOX（辅助）', 'short': 'JOOX', 'default': False, 'group': 'global'},
 }
 
 SOURCE_ORDER = list(SUPPORTED_SOURCES.keys())
@@ -146,7 +146,7 @@ def search_stream(keyword, sources):
         label = SUPPORTED_SOURCES[source]['label']
         emit('source_start', {'source': source, 'label': label})
         try:
-            results = search_source(source, keyword, limit=6)
+            results = search_source(source, keyword, limit=20)
             count = 0
             for item in results:
                 key = (source, item.get('song_id') or item.get('song_name'), item.get('singers'))
@@ -178,7 +178,7 @@ def search_stream(keyword, sources):
                 count += 1
             emit('source_done', {
                 'source': source, 'label': label, 'count': count,
-                'raw_count': len(results), 'url_count': 1,
+                'raw_count': len(results), 'url_count': len(results),
                 'timed_out': False, 'errors': [] if count else ['接口未返回可用歌曲或播放地址']
             })
         except Exception as err:
@@ -468,23 +468,18 @@ def api_download_progress(download_id):
 
 @app.route('/api/reveal-file/<download_id>', methods=['POST'])
 def api_reveal_file(download_id):
-    rec = _get_dl(download_id)
-    path = rec.get('path') if rec and rec.get('status') == 'done' else None
-    if not path or not os.path.isfile(path):
-        return jsonify({'error': '下载文件不存在或尚未完成'}), 404
+    # Match the main-page "Open downloads folder" action exactly.
+    # Do not select a single file; always open the shared downloads directory.
     try:
-        path = os.path.abspath(path)
-        if os.path.commonpath([DOWNLOAD_DIR, path]) != os.path.abspath(DOWNLOAD_DIR):
-            return jsonify({'error': '无效的文件路径'}), 400
+        os.makedirs(DOWNLOAD_DIR, exist_ok=True)
         if os.name == 'nt':
-            import subprocess
-            subprocess.Popen(['explorer.exe', f'/select,{path}'])
+            os.startfile(DOWNLOAD_DIR)
         elif sys.platform == 'darwin':
             import subprocess
-            subprocess.Popen(['open', '-R', path])
+            subprocess.Popen(['open', DOWNLOAD_DIR])
         else:
             import subprocess
-            subprocess.Popen(['xdg-open', os.path.dirname(path)])
+            subprocess.Popen(['xdg-open', DOWNLOAD_DIR])
         return jsonify({'ok': True})
     except Exception as err:
         return jsonify({'error': str(err)}), 500
