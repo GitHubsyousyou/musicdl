@@ -1,0 +1,45 @@
+\
+name: Build Soundtrack Windows EXE
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r examples/claudeai-modern-web-music-player/requirements.txt
+          python -m pip install pywebview pyinstaller
+
+      - name: Build desktop application
+        shell: pwsh
+        working-directory: examples/claudeai-modern-web-music-player
+        run: |
+          pyinstaller --noconfirm --clean --onedir --windowed `
+            --name Soundtrack `
+            --add-data "static;static" `
+            --collect-all musicdl `
+            --collect-all webview `
+            desktop_launcher.py
+
+      - name: Upload Windows EXE folder
+        uses: actions/upload-artifact@v4
+        with:
+          name: Soundtrack-Windows-x64
+          path: examples/claudeai-modern-web-music-player/dist/Soundtrack/
+          if-no-files-found: error
