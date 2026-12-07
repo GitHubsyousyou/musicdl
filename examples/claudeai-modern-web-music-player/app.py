@@ -56,8 +56,8 @@ SUPPORTED_SOURCES = {
 
 SOURCE_ORDER = list(SUPPORTED_SOURCES.keys())
 
-SEARCH_SIZE_PER_SOURCE = 8       # how many tracks to try to resolve per source
-PER_SOURCE_TIMEOUT = 35          # seconds before a hanging source is abandoned
+SEARCH_SIZE_PER_SOURCE = 5       # quicker first results; fewer tracks resolved per source
+PER_SOURCE_TIMEOUT = 18          # cap slow sources so they do not hold the search open
 RESULT_EXT_TO_MIME = {
     'mp3': 'audio/mpeg', 'flac': 'audio/flac', 'wav': 'audio/wav',
     'm4a': 'audio/mp4', 'aac': 'audio/aac', 'ape': 'audio/x-ape', 'ogg': 'audio/ogg',
@@ -166,6 +166,7 @@ def _track_payload(song_info, token):
         'singers': s(song_info.singers) or '未知艺人',
         'album': s(song_info.album),
         'ext': ext,
+        'bitrate': s(getattr(song_info, 'bitrate', None) or getattr(song_info, 'bit_rate', None) or getattr(song_info, 'kbps', None)),
         'file_size': s(song_info.file_size),
         'duration': s(song_info.duration),
         'cover_url': s(song_info.cover_url),
