@@ -82,6 +82,7 @@ function runSearch() {
 
   const srcs = activeSources();
   const pending = new Set(srcs);
+  const diagnostics = [];
   let count = 0;
   let finished = false;
   setStatus(true, '搜索中…');
@@ -102,10 +103,18 @@ function runSearch() {
   es.addEventListener('source_done', (ev) => {
     const d = JSON.parse(ev.data);
     pending.delete(d.source);
+    if (!d.count) {
+      let line = (d.label || d.source) + '：搜索地址 ' + (d.url_count ?? '?') +
+        '，原始结果 ' + (d.raw_count ?? '?');
+      if (d.timed_out) line += '，等待超时';
+      if (d.errors?.length) line += '；错误：' + d.errors.join('；');
+      diagnostics.push(line);
+    }
   });
   es.addEventListener('source_error', (ev) => {
     const d = JSON.parse(ev.data);
     pending.delete(d.source);
+    diagnostics.push((d.label || d.source) + '：' + (d.message || '未知错误'));
   });
   es.addEventListener('done', () => {
     finished = true;
@@ -115,7 +124,9 @@ function runSearch() {
       $('#resultsHead').hidden = true;
       $('#placeholder').hidden = false;
       $('#placeholder').querySelector('h2').textContent = '没有找到结果';
-      $('#placeholder').querySelector('p').textContent = '换个关键词，或在上方启用更多音乐源。';
+      $('#placeholder').querySelector('p').textContent = diagnostics.length
+        ? '搜索诊断：' + diagnostics.slice(0, 8).join(' | ')
+        : '没有收到音乐源结果。请确认网络连接后重试。';
       setStatus(false, '');
     } else {
       setStatus(false, `共 ${count} 首`);
