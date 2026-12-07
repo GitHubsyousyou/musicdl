@@ -35,6 +35,26 @@ def _ext(url, fallback="mp3"):
         return fallback
 
 
+def _first(row, *keys):
+    """Return the first non-empty field from provider-specific metadata aliases."""
+    for key in keys:
+        value = row.get(key) if isinstance(row, dict) else None
+        if value not in (None, "", [], {}):
+            return value
+    return ""
+
+
+def _duration(value):
+    if value in (None, ""):
+        return ""
+    try:
+        seconds = int(float(value))
+        if seconds > 10000:
+            seconds //= 1000
+        return f"{seconds // 60}:{seconds % 60:02d}"
+    except (TypeError, ValueError):
+        return str(value)
+
 def _record(source, name, artist, album="", song_id="", url="", cover="", lyric="",
             duration="", bitrate="", file_size="", ext="", keyword="", index=1):
     return {
@@ -121,7 +141,7 @@ def search_source(source, keyword, limit=10):
     provider = PROVIDERS.get(source)
     if provider is None:
         raise ValueError("未支持的音乐源：" + str(source))
-    return provider(keyword, max(1, min(int(limit), 20)))
+    return provider(keyword, max(1, min(int(limit), 30)))
 
 
 def resolve_source(track):
