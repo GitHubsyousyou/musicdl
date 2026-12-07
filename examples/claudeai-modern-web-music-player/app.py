@@ -104,7 +104,7 @@ class ClientManager:
             with self._lock:
                 if self._mc is None:
                     self._mc = self._build()
-        return self._mc.get_music_client(source)
+        return self._mc.music_clients[source]
 
 
 
