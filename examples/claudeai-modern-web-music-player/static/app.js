@@ -142,14 +142,22 @@ function addRow(t) {
       <div class="name">${esc(t.song_name)}</div>
       <div class="artist">${esc(t.singers)}</div>
     </div>
-    <div class="r-album">${esc(t.album) || '—'}</div>
+    <button class="r-album album-link" type="button" ${t.album ? '' : 'disabled'} title="查看专辑">${esc(t.album) || '—'}</button>
     <div class="r-dur">${esc(t.duration) || '—'}</div>
-    <div class="r-size ${t.lossless ? 'lossless' : ''}">${esc(t.file_size) || '—'}</div>
+    <div class="r-size ${t.lossless ? 'lossless' : ''}">${esc(t.ext).toUpperCase() || '?'}${t.bitrate ? ' · ' + esc(t.bitrate) : ''}<small>${esc(t.file_size) || '—'}</small></div>
     <div class="r-src"><span class="tag">${esc(t.source)}</span></div>
     <div class="r-act">
+      <button class="a-copy" title="复制歌曲信息">复制</button>
       <button class="a-play" title="播放">${ICON_PLAY}</button>
       <button class="a-dl" title="下载">${ICON_DL}</button>
     </div>`;
+  li.querySelector('.a-copy').onclick = async (e) => {
+    e.stopPropagation();
+    const info = [t.song_name, t.singers, t.album, t.source, (t.ext || '').toUpperCase(), t.bitrate].filter(Boolean).join(' - ');
+    try { await navigator.clipboard.writeText(info); toast('歌曲信息已复制'); }
+    catch { toast('复制失败，请检查系统剪贴板权限'); }
+  };
+  li.querySelector('.album-link').onclick = (e) => { e.stopPropagation(); if (t.album) openAlbum(t); };
   li.querySelector('.a-play').onclick = (e) => { e.stopPropagation(); play(t.token); };
   li.querySelector('.a-dl').onclick = (e) => { e.stopPropagation(); startDownload(t.token, e.currentTarget); };
   li.ondblclick = () => play(t.token);
@@ -438,6 +446,63 @@ function trackDownload(id, item, btn) {
   es.onerror = () => { es.close(); if (btn) btn.classList.remove('busy'); };
 }
 function mb(b) { return (b / 1048576).toFixed(1) + 'MB'; }
+
+/* ------------------------------------------------------------------ */
+/* album detail: in-app related tracks + external platform searches    */
+/* ------------------------------------------------------------------ */
+let albumES = null;
+function openAlbum(t) {
+  const modal = $('#albumModal');
+  modal.classList.add('open'); modal.setAttribute('aria-hidden', 'false');
+  $('#albumDialogTitle').textContent = t.album || '专辑详情';
+  $('#albumDialogArtist').textContent = t.singers || '';
+  $('#albumTrackList').innerHTML = '';
+  $('#albumTrackStatus').textContent = '正在搜索相关曲目…';
+  const q = [t.album, t.singers].filter(Boolean).join(' ');
+  const links = [
+    ['网易云音乐', 'https://music.163.com/#/search/m/?s=' + encodeURIComponent(q) + '&type=10'],
+    ['QQ音乐', 'https://y.qq.com/n/ryqq/search?w=' + encodeURIComponent(q)],
+    ['酷狗音乐', 'https://www.kugou.com/yy/html/search.html#searchType=song&searchKey=' + encodeURIComponent(q)],
+    ['酷我音乐', 'https://www.kuwo.cn/search/list?key=' + encodeURIComponent(q)],
+    ['咪咕音乐', 'https://music.migu.cn/v3/search?keyword=' + encodeURIComponent(q)]
+  ];
+  $('#albumExternalLinks').innerHTML = '';
+  links.forEach(([label, url]) => {
+    const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    a.className = 'album-platform-link'; a.textContent = label; $('#albumExternalLinks').appendChild(a);
+  });
+  if (albumES) albumES.close();
+  const ids = activeSources();
+  albumES = new EventSource('/api/search?q=' + encodeURIComponent(q) + '&sources=' + ids.join(','));
+  let found = 0;
+  albumES.addEventListener('result', ev => {
+    const track = JSON.parse(ev.data);
+    if (track.album && track.album.toLowerCase() !== (t.album || '').toLowerCase()) return;
+    found++;
+    const li = document.createElement('li'); li.className = 'album-track';
+    const meta = document.createElement('div');
+    meta.innerHTML = '<strong>' + esc(track.song_name) + '</strong><small>' + esc(track.singers) + ' · ' + esc(track.source) + ' · ' + esc((track.ext || '').toUpperCase()) + '</small>';
+    const playBtn = document.createElement('button'); playBtn.textContent = '播放';
+    playBtn.onclick = () => { albumES?.close(); modal.classList.remove('open'); play(track.token); };
+    li.append(meta, playBtn); $('#albumTrackList').appendChild(li);
+    $('#albumTrackStatus').textContent = found + ' 首匹配曲目';
+  });
+  albumES.addEventListener('done', () => {
+    if (!found) $('#albumTrackStatus').textContent = '未找到明确匹配的专辑曲目，可使用上方平台搜索';
+    albumES?.close(); albumES = null;
+  });
+  albumES.onerror = () => {
+    albumES?.close(); albumES = null;
+    if (!found) $('#albumTrackStatus').textContent = '搜索暂不可用，请尝试打开音乐平台';
+  };
+}
+function closeAlbum() {
+  $('#albumModal').classList.remove('open'); $('#albumModal').setAttribute('aria-hidden', 'true');
+  if (albumES) { albumES.close(); albumES = null; }
+}
+$('#albumClose').onclick = closeAlbum;
+$('#albumBackdrop').onclick = closeAlbum;
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAlbum(); });
 
 /* ------------------------------------------------------------------ */
 /* misc                                                                */
