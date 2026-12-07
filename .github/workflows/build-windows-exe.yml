@@ -25,6 +25,12 @@ jobs:
           python -m pip install -r examples/claudeai-modern-web-music-player/requirements.txt
           python -m pip install pywebview pyinstaller
 
+      - name: Validate Python and JavaScript syntax
+        shell: pwsh
+        run: |
+          python -m compileall -q examples/claudeai-modern-web-music-player
+          node --check examples/claudeai-modern-web-music-player/static/app.js
+
       - name: Build desktop application
         shell: pwsh
         working-directory: examples/claudeai-modern-web-music-player
