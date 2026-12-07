@@ -259,7 +259,7 @@ async function loadTrackDetails(token) {
       if (response.ok) {
         const details = await response.json();
         Object.assign(t, details);
-        t.details_loaded = true;
+        t.details_loaded = !details.details_error;
         updateTrackMetadata(t);
         if (currentToken === token) {
           $('#npTitle').textContent = t.song_name || '';
