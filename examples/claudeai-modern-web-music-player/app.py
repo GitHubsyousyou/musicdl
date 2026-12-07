@@ -13,6 +13,7 @@ Author:
     Built on top of CharlesPikachu/musicdl.
 '''
 import os
+import sys
 import re
 import time
 import uuid
@@ -358,6 +359,22 @@ def _get_dl(download_id):
 # ---------------------------------------------------------------------------
 app = Flask(__name__, static_folder=None)
 requests.packages.urllib3.disable_warnings()
+
+
+@app.route('/api/open-downloads', methods=['POST'])
+def api_open_downloads():
+    try:
+        if os.name == 'nt':
+            os.startfile(DOWNLOAD_DIR)
+        elif sys.platform == 'darwin':
+            import subprocess
+            subprocess.Popen(['open', DOWNLOAD_DIR])
+        else:
+            import subprocess
+            subprocess.Popen(['xdg-open', DOWNLOAD_DIR])
+        return jsonify({'ok': True})
+    except Exception as err:
+        return jsonify({'error': str(err)}), 500
 
 
 @app.route('/')
