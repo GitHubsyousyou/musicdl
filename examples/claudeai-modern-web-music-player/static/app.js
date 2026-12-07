@@ -376,7 +376,7 @@ $('#lyricsClose').onclick = () => { $('#lyricsPanel').classList.remove('open'); 
 
 $('#lyricsCopy').onclick = async () => {
   if (!lyricLines.length) { toast('当前没有可复制的歌词'); return; }
-  const text = lyricLines.map(line => line.text).join('\\n');
+  const text = lyricLines.map(line => line.text).join('\n');
   try {
     await navigator.clipboard.writeText(text);
     toast('歌词已复制');
