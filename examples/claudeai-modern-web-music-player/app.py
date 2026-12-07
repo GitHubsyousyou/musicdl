@@ -209,7 +209,7 @@ def search_stream(keyword, sources):
     seen_lock = threading.Lock()
 
     def emit(event, data):
-        out.put(f'event: {event}\\ndata: {json.dumps(data, ensure_ascii=False)}\\n\\n')
+        out.put(f'event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n')
 
     def run_source(source):
         emit('source_start', {'source': source, 'label': SUPPORTED_SOURCES[source]['label']})
@@ -249,7 +249,7 @@ def search_stream(keyword, sources):
 
     valid = [s for s in SOURCE_ORDER if s in sources]
     if not valid:
-        yield 'event: done\\ndata: {"count": 0}\\n\\n'
+        yield 'event: done\ndata: {"count": 0}\n\n'
         return
 
     # Avoid creating dozens of simultaneous source threads when the user selects all.
@@ -272,7 +272,7 @@ def search_stream(keyword, sources):
             if msg.startswith('event: result'):
                 total += 1
             yield msg
-    yield f'event: done\\ndata: {{"count": {total}}}\\n\\n'
+    yield f'event: done\ndata: {{"count": {total}}}\n\n'
 
 
 def _safe_search(client, keyword, url, bucket, progress):
