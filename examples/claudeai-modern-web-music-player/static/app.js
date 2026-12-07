@@ -364,6 +364,14 @@ audio.addEventListener('timeupdate', () => {
 });
 function fmt(s) { if (!isFinite(s)) return '0:00'; s = Math.floor(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
 
+audio.addEventListener('loadedmetadata', () => {
+  const t = currentToken ? tracks.get(currentToken) : null;
+  if (t && !t.duration && Number.isFinite(audio.duration) && audio.duration > 0) {
+    t.duration = fmt(audio.duration);
+    updateTrackMetadata(t);
+  }
+});
+
 dragControl($('#seekTrack'), (ratio) => { if (audio.duration) audio.currentTime = ratio * audio.duration; });
 const volFill = $('#volFill');
 audio.volume = 0.75;
