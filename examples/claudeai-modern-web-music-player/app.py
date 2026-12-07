@@ -327,12 +327,21 @@ def run_download(download_id, token):
         _set_dl(download_id, status='error', message='该曲目没有可用的下载地址')
         return
 
-    source = entry['source']
-    sub = os.path.join(DOWNLOAD_DIR, SUPPORTED_SOURCES.get(source, {}).get('short', source))
-    os.makedirs(sub, exist_ok=True)
+    # All downloads go directly into the single shared downloads directory.
+    # Do not create per-platform subfolders; both folder buttons and file reveal
+    # use this exact DOWNLOAD_DIR.
+    os.makedirs(DOWNLOAD_DIR, exist_ok=True)
     ext = (str(song.ext) or 'mp3').lstrip('.')
-    fname = f"{_safe_name(str(song.song_name))} - {_safe_name(str(song.singers))}.{ext}"
-    path = os.path.join(sub, fname)
+    stem = f"{_safe_name(str(song.song_name))} - {_safe_name(str(song.singers))}"
+    fname = f"{stem}.{ext}"
+    path = os.path.join(DOWNLOAD_DIR, fname)
+
+    # Keep files from different sources / repeated downloads instead of overwriting.
+    suffix = 2
+    while os.path.exists(path) or os.path.exists(path + '.part'):
+        fname = f"{stem} ({suffix}).{ext}"
+        path = os.path.join(DOWNLOAD_DIR, fname)
+        suffix += 1
 
     try:
         with requests.get(url, headers=entry['headers'], cookies=entry['cookies'],
