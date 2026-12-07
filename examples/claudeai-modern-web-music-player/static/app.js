@@ -40,6 +40,7 @@ async function loadSources() {
     chip.type = 'button';
     chip.className = 'chip' + (src.default ? ' on' : '');
     chip.dataset.id = src.id;
+    chip.dataset.group = src.group || 'other';
     chip.innerHTML = `<span class="dot"></span>${src.label}`;
     chip.onclick = () => {
       chip.classList.toggle('on');
@@ -51,6 +52,17 @@ async function loadSources() {
 function activeSources() {
   return [...document.querySelectorAll('.chip.on')].map(c => c.dataset.id);
 }
+
+document.querySelectorAll('[data-preset]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const preset = btn.dataset.preset;
+    document.querySelectorAll('.chip').forEach(chip => {
+      chip.classList.toggle('on', preset === 'all' || chip.dataset.group === preset);
+    });
+    document.querySelectorAll('[data-preset]').forEach(b => b.classList.toggle('active', b === btn));
+  });
+});
+
 
 /* ------------------------------------------------------------------ */
 /* search (real-time SSE stream)                                       */
@@ -219,12 +231,36 @@ function play(token) {
   loadLyrics(token);
 }
 
-function step(dir) {
-  if (!currentToken) return;
-  const i = queue.indexOf(currentToken);
-  const next = queue[i + dir];
-  if (next) play(next);
+let playMode = 'list'; // list, shuffle, one
+
+function updatePlayMode() {
+  const labels = { list: '列表循环', shuffle: '随机播放', one: '单曲循环' };
+  const btn = $('#modeBtn');
+  btn.textContent = labels[playMode];
+  btn.title = '播放模式：' + labels[playMode] + '（点击切换）';
+  btn.classList.toggle('active', playMode !== 'list');
 }
+
+function step(dir) {
+  if (!currentToken || !queue.length) return;
+  const i = Math.max(0, queue.indexOf(currentToken));
+  let nextIndex = i + dir;
+  if (playMode === 'shuffle' && queue.length > 1) {
+    const choices = queue.map((_, n) => n).filter(n => n !== i);
+    nextIndex = choices[Math.floor(Math.random() * choices.length)];
+  } else if (nextIndex < 0 || nextIndex >= queue.length) {
+    if (playMode === 'list') nextIndex = (nextIndex + queue.length) % queue.length;
+    else return;
+  }
+  play(queue[nextIndex]);
+}
+
+$('#modeBtn').onclick = () => {
+  playMode = playMode === 'list' ? 'shuffle' : playMode === 'shuffle' ? 'one' : 'list';
+  updatePlayMode();
+  toast('播放模式：' + $('#modeBtn').textContent);
+};
+updatePlayMode();
 
 $('#playBtn').onclick = () => {
   if (!currentToken) { if (queue.length) play(queue[0]); return; }
@@ -233,7 +269,7 @@ $('#playBtn').onclick = () => {
 };
 $('#prevBtn').onclick = () => step(-1);
 $('#nextBtn').onclick = () => step(1);
-audio.addEventListener('ended', () => step(1));
+audio.addEventListener('ended', () => { if (playMode === 'one' && currentToken) play(currentToken); else step(1); });
 audio.addEventListener('play', () => syncPlayIcon(true));
 audio.addEventListener('pause', () => syncPlayIcon(false));
 
@@ -535,6 +571,7 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'Space') { e.preventDefault(); $('#playBtn').click(); }
   if (e.code === 'ArrowRight' && e.altKey) step(1);
   if (e.code === 'ArrowLeft' && e.altKey) step(-1);
+  if (e.code === 'KeyM') $('#modeBtn').click();
 });
 
 loadSources();
