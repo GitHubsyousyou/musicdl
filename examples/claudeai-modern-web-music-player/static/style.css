@@ -187,7 +187,8 @@ body{display:grid;grid-template-rows:auto auto 1fr var(--player-h);height:100vh}
   font-family:var(--font-d);font-weight:600;font-size:16px}
 .lyrics-head button,.dl-head button{font-size:16px;color:var(--muted);width:28px;height:28px;border-radius:8px}
 .lyrics-head button:hover,.dl-head button:hover{color:var(--text);background:var(--ink-3)}
-.lyrics-scroll{flex:1;overflow-y:auto;padding:20px 26px 40px;scroll-behavior:smooth}
+.lyrics-scroll{flex:1;overflow-y:auto;padding:20px 26px 40px;scroll-behavior:smooth;user-select:text;-webkit-user-select:text;cursor:text}
+.lyrics-scroll .lr{user-select:text;-webkit-user-select:text;cursor:text}
 .lyrics-scroll .lr{font-size:15px;line-height:1.5;color:var(--muted-2);padding:9px 0;transition:color .25s,transform .25s;transform-origin:left}
 .lyrics-scroll .lr.active{color:var(--text);font-weight:600;transform:scale(1.04)}
 .lyrics-scroll .empty{color:var(--muted-2);font-size:14px;margin-top:30px;text-align:center}
@@ -202,8 +203,9 @@ body{display:grid;grid-template-rows:auto auto 1fr var(--player-h);height:100vh}
 .dl-item.done .dl-stat .s{color:var(--mint)}
 .dl-item.error .dl-bar i{background:#ff5a6e;width:100%!important}
 .dl-item.error .dl-stat .s{color:#ff8a96}
-.dl-item .dl-save{margin-top:9px;font-size:12px;color:var(--mint);font-weight:500;display:inline-block}
+.dl-item .dl-save{margin-top:9px;font-size:12px;color:var(--mint);font-weight:500;display:inline-block;padding:0;border:0;background:transparent;cursor:pointer}
 .dl-item .dl-save:hover{text-decoration:underline}
+.dl-item .dl-save:disabled{opacity:.55;cursor:wait}
 .dl-empty{color:var(--muted-2);font-size:13px;text-align:center;margin-top:40px}
 
 /* floating downloads launcher */
