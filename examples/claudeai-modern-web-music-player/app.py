@@ -218,7 +218,7 @@ def search_stream(keyword, sources):
 def _safe_search(client, keyword, url, bucket, progress):
     try:
         client._search(keyword=keyword, search_url=url, request_overrides={},
-                        song_infos=bucket, progress=progress, progress_id=0)
+                song_infos=bucket, progress=progress)
     except Exception:
         pass
 
