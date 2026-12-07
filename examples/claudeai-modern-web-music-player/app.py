@@ -1,16 +1,12 @@
 '''
 Function:
-    A modern web-based music search / download / player powered by musicdl.
+    A modern web-based music search / download / player using MusicSquare-compatible providers.
 
-    The hard, slow part of musicdl is search: for every track it resolves the real
-    audio URL (network round-trips), which is why a naive blocking call feels frozen.
-    This server never blocks on that. It drives musicdl's per-result `_search` itself,
-    watches the shared result list grow, and streams every track to the browser the
-    instant it is resolved (Server-Sent Events). A per-source watchdog abandons any
-    source that hangs, so one stuck platform can never freeze the whole UI.
+    Searches Netease, QQ Music, Kuwo and JOOX through provider-specific adapters,
+    resolves playback URLs, and streams normalized results to the browser.
 
 Author:
-    Built on top of CharlesPikachu/musicdl.
+    Provider APIs adapted from the public MusicSquare project.
 '''
 import os
 import sys
@@ -56,55 +52,7 @@ RESULT_EXT_TO_MIME = {
 
 
 # ---------------------------------------------------------------------------
-# musicdl client manager (one MusicClient, lazily built, holds all sources)
-# ---------------------------------------------------------------------------
-class ClientManager:
-    def __init__(self):
-        self._lock = threading.Lock()
-        self._mc = None
-
-    def _build(self):
-        cfg = {
-            s: {
-                'search_size_per_source': SEARCH_SIZE_PER_SOURCE,
-                'search_size_per_page': SEARCH_SIZE_PER_SOURCE,
-                'strict_limit_search_size_per_page': True,
-                'disable_print': True
-            }
-            for s in SUPPORTED_SOURCES
-        }
-
-        cfg['GDStudioMusicClient'] = {
-            'search_size_per_source': SEARCH_SIZE_PER_SOURCE,
-            'disable_print': True,
-            'allowed_music_sources': [
-                'embeat', 'spotify', 'tencent', 'netease',
-                'kuwo', 'tidal', 'qobuz', 'joox',
-                'bilibili', 'apple', 'ytmusic'
-            ],
-            'host': 'music.gdstudio.xyz'
-        }
-
-        return musicdl.MusicClient(
-            music_sources=list(SUPPORTED_SOURCES.keys()),
-            init_music_clients_cfg=cfg
-        )
-
-
-    def client(self, source):
-        if source not in SUPPORTED_SOURCES:
-            raise ValueError(f'Unsupported music source: {source}')
-        if self._mc is None:
-            with self._lock:
-                if self._mc is None:
-                    self._mc = self._build()
-        return self._mc.music_clients[source]
-
-
-
-MANAGER = ClientManager()
-
-
+# provider-backed track registry
 # ---------------------------------------------------------------------------
 # in-memory registry: token -> resolved track (so play/download need no re-search)
 # ---------------------------------------------------------------------------
@@ -132,15 +80,6 @@ class TrackRegistry:
 
 
 REGISTRY = TrackRegistry()
-
-
-class _NullProgress:
-    '''A no-op stand-in for rich.Progress so we can call musicdl's `_search`
-    without rendering anything to a terminal.'''
-    def add_task(self, *a, **k): return 0
-    def update(self, *a, **k): pass
-    def advance(self, *a, **k): pass
-    def __getattr__(self, _): return lambda *a, **k: None
 
 
 def _track_payload(song_info, token):
@@ -174,7 +113,7 @@ def search_stream(keyword, sources):
     seen_lock = threading.Lock()
 
     def emit(event, data):
-        out.put(f'event: {event}\\ndata: {json.dumps(data, ensure_ascii=False)}\\n\\n')
+        out.put(f'event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n')
 
     def run_source(source):
         label = SUPPORTED_SOURCES[source]['label']
@@ -218,7 +157,7 @@ def search_stream(keyword, sources):
 
     valid = [s for s in SOURCE_ORDER if s in sources]
     if not valid:
-        yield 'event: done\\ndata: {"count": 0}\\n\\n'
+        yield 'event: done\ndata: {"count": 0}\n\n'
         return
     with ThreadPoolExecutor(max_workers=min(4, len(valid))) as pool:
         futures = [pool.submit(run_source, source) for source in valid]
@@ -239,7 +178,7 @@ def search_stream(keyword, sources):
             if msg.startswith('event: result'):
                 total += 1
             yield msg
-    yield f'event: done\\ndata: {{"count": {total}}}\\n\\n'
+    yield f'event: done\ndata: {{"count": {total}}}\n\n'
 
 
 # ---------------------------------------------------------------------------
