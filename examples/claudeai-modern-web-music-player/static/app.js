@@ -213,33 +213,67 @@ function ensureAudioGraph() {
   drawViz();
 }
 
-function play(token) {
+async function play(token) {
   const t = tracks.get(token);
   if (!t) return;
   currentToken = token;
   ensureAudioGraph();
   if (audioCtx.state === 'suspended') audioCtx.resume();
 
-  audio.src = `/api/stream/${token}`;
-  audio.play().catch(() => toast('无法播放该曲目'));
-
-  // now-playing meta
+  // Show basic track information immediately, then load provider details just
+  // as MusicSquare does (QQ/Kuwo metadata is not complete in search responses).
   $('#player').dataset.empty = 'false';
   $('#npTitle').textContent = t.song_name;
   $('#npArtist').textContent = t.singers;
-  const cv = $('#npCover');
-  cv.innerHTML = `<div class="np-cover-fallback">♪</div>`;
-  if (t.cover_url) {
-    const img = new Image();
-    img.onload = () => { cv.innerHTML = ''; cv.appendChild(img); };
-    img.src = `/api/cover/${token}`;
-  }
-
   document.querySelectorAll('.row.playing').forEach(r => r.classList.remove('playing'));
   const row = document.querySelector(`.row[data-token="${token}"]`);
   if (row) row.classList.add('playing');
 
+  try {
+    const response = await fetch(`/api/details/${token}`);
+    if (response.ok) {
+      const details = await response.json();
+      Object.assign(t, details);
+      updateTrackMetadata(t);
+    }
+  } catch (err) {
+    console.warn('track details unavailable', err);
+  }
+  if (currentToken !== token) return;
+
+  const cv = $('#npCover');
+  cv.innerHTML = `<div class="np-cover-fallback">♪</div>`;
+  if (t.cover_url) {
+    const img = new Image();
+    img.onload = () => { if (currentToken === token) { cv.innerHTML = ''; cv.appendChild(img); } };
+    img.src = `/api/cover/${token}`;
+  }
+
+  audio.src = `/api/stream/${token}`;
+  audio.play().catch(() => toast('无法播放该曲目'));
   loadLyrics(token);
+}
+
+function updateTrackMetadata(t) {
+  const row = document.querySelector(`.row[data-token="${t.token}"]`);
+  if (row) {
+    const album = row.querySelector('.album-link');
+    if (album) {
+      album.textContent = t.album || '—';
+      album.disabled = !t.album;
+    }
+    const duration = row.querySelector('.r-dur');
+    if (duration) duration.textContent = t.duration || '—';
+    const size = row.querySelector('.r-size');
+    if (size) {
+      size.classList.toggle('lossless', !!t.lossless);
+      size.innerHTML = `${esc((t.ext || '').toUpperCase()) || '?'}${t.bitrate ? ' · ' + esc(t.bitrate) : ''}<small>${esc(t.file_size) || '—'}</small>`;
+    }
+    const cover = row.querySelector('.r-cover');
+    if (cover && t.cover_url) {
+      cover.innerHTML = `<img src="/api/cover/${t.token}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'"><span class="ph" style="display:none">♪</span><span class="eq"><i></i><i></i><i></i></span>`;
+    }
+  }
 }
 
 let playMode = 'list'; // list, shuffle, one
