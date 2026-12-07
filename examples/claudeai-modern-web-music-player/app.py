@@ -291,11 +291,20 @@ def _drain(buckets, cursors, source, seen, lock, emit):
             song_info = bucket[cursors[i]]
             cursors[i] += 1
             try:
-                ident = str(getattr(song_info, 'identifier', None))
+                ident = getattr(song_info, 'identifier', None)
+                # IDs are only unique within a platform. Include source in the key;
+                # when a platform omits IDs, use track metadata instead of collapsing
+                # every missing ID into the same 'None' entry.
+                if ident not in (None, '', 'None'):
+                    dedup_key = (source, str(ident))
+                else:
+                    dedup_key = (source, str(getattr(song_info, 'song_name', '') or '').strip().casefold(),
+                                 str(getattr(song_info, 'singers', '') or '').strip().casefold(),
+                                 str(getattr(song_info, 'album', '') or '').strip().casefold())
                 with lock:
-                    if ident in seen:
+                    if dedup_key in seen:
                         continue
-                    seen.add(ident)
+                    seen.add(dedup_key)
                 token = REGISTRY.add(song_info, source)
                 emit('result', _track_payload(song_info, token))
                 emitted += 1
