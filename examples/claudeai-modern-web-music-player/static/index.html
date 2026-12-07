@@ -67,6 +67,21 @@
   <div class="lyrics-scroll" id="lyricsScroll"></div>
 </aside>
 
+<!-- Album detail dialog -->
+<section class="album-modal" id="albumModal" aria-hidden="true">
+  <div class="album-backdrop" id="albumBackdrop"></div>
+  <div class="album-dialog" role="dialog" aria-modal="true" aria-labelledby="albumDialogTitle">
+    <div class="album-dialog-head">
+      <div><div class="eyebrow">ALBUM</div><h2 id="albumDialogTitle">专辑详情</h2><p id="albumDialogArtist"></p></div>
+      <button id="albumClose" aria-label="关闭专辑详情">✕</button>
+    </div>
+    <div class="album-dialog-actions" id="albumExternalLinks"></div>
+    <div class="album-track-heading">专辑相关曲目 <span id="albumTrackStatus">正在准备…</span></div>
+    <ul class="album-track-list" id="albumTrackList"></ul>
+    <p class="album-note">曲目由当前音乐源搜索匹配，实际完整曲目及可用性以平台为准。</p>
+  </div>
+</section>
+
 <!-- Downloads drawer -->
 <aside class="dl-drawer" id="dlDrawer">
   <div class="dl-head">
