@@ -31,6 +31,7 @@ jobs:
         run: |
           pyinstaller --noconfirm --clean --onedir --windowed `
             --name Soundtrack `
+            --hidden-import app `
             --add-data "static;static" `
             --collect-all musicdl `
             --collect-all webview `
