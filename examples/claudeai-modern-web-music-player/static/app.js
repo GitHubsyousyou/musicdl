@@ -130,6 +130,9 @@ function runSearch() {
       setStatus(false, '');
     } else {
       setStatus(false, `共 ${count} 首`);
+      // Preload the first result's metadata (MusicSquare resolves details
+      // after search, rather than expecting every search API to return it).
+      if (queue.length) loadTrackDetails(queue[0]);
     }
   });
   es.onerror = () => {
@@ -229,18 +232,7 @@ async function play(token) {
   const row = document.querySelector(`.row[data-token="${token}"]`);
   if (row) row.classList.add('playing');
 
-  try {
-    const response = await fetch(`/api/details/${token}`);
-    if (response.ok) {
-      const details = await response.json();
-      Object.assign(t, details);
-      $('#npTitle').textContent = t.song_name || '';
-      $('#npArtist').textContent = t.singers || '';
-      updateTrackMetadata(t);
-    }
-  } catch (err) {
-    console.warn('track details unavailable', err);
-  }
+  await loadTrackDetails(token);
   if (currentToken !== token) return;
 
   const cv = $('#npCover');
@@ -254,6 +246,41 @@ async function play(token) {
   audio.src = `/api/stream/${token}`;
   audio.play().catch(() => toast('无法播放该曲目'));
   loadLyrics(token);
+}
+
+async function loadTrackDetails(token) {
+  const t = tracks.get(token);
+  if (!t) return null;
+  if (t.details_loaded) return t;
+  if (t.details_loading) return t.details_loading;
+  t.details_loading = (async () => {
+    try {
+      const response = await fetch(`/api/details/${token}`);
+      if (response.ok) {
+        const details = await response.json();
+        Object.assign(t, details);
+        t.details_loaded = true;
+        updateTrackMetadata(t);
+        if (currentToken === token) {
+          $('#npTitle').textContent = t.song_name || '';
+          $('#npArtist').textContent = t.singers || '';
+          const cv = $('#npCover');
+          cv.innerHTML = `<div class="np-cover-fallback">♪</div>`;
+          if (t.cover_url) {
+            const img = new Image();
+            img.onload = () => { if (currentToken === token) { cv.innerHTML = ''; cv.appendChild(img); } };
+            img.src = `/api/cover/${token}`;
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('track details unavailable', err);
+    } finally {
+      t.details_loading = null;
+    }
+    return t;
+  })();
+  return t.details_loading;
 }
 
 function updateTrackMetadata(t) {
