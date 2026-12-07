@@ -21,7 +21,7 @@ import requests
 from flask import Flask, request, Response, jsonify, send_from_directory, stream_with_context
 
 from types import SimpleNamespace
-from music_sources import search_source
+from music_sources import search_source, resolve_source
 
 
 # ---------------------------------------------------------------------------
@@ -77,6 +77,36 @@ class TrackRegistry:
 
 
 REGISTRY = TrackRegistry()
+
+
+def _resolve_entry(entry):
+    """Resolve a provider URL lazily, when playback or download is requested."""
+    song = entry['song_info']
+    current = getattr(song, 'download_url', '') or ''
+    if isinstance(current, str) and current.startswith('http'):
+        return current
+    request_data = {
+        'source': entry['source'],
+        'keyword': getattr(song, 'search_keyword', ''),
+        'source_index': getattr(song, 'source_index', 1),
+        'song_id': getattr(song, 'song_id', ''),
+        'download_url': current,
+        'ext': getattr(song, 'ext', 'mp3'),
+        'album': getattr(song, 'album', ''),
+        'cover_url': getattr(song, 'cover_url', ''),
+        'lyric': getattr(song, 'lyric', ''),
+        'bitrate': getattr(song, 'bitrate', ''),
+    }
+    resolved = resolve_source(request_data)
+    song.download_url = resolved.get('download_url', '')
+    song.ext = resolved.get('ext') or song.ext
+    song.album = resolved.get('album') or song.album
+    song.cover_url = resolved.get('cover_url') or song.cover_url
+    song.lyric = resolved.get('lyric') or song.lyric
+    song.bitrate = resolved.get('bitrate') or song.bitrate
+    entry['headers'] = resolved.get('headers') or entry.get('headers') or {'User-Agent': 'Mozilla/5.0'}
+    entry['cookies'] = {}
+    return song.download_url
 
 
 def _track_payload(song_info, token):
@@ -139,6 +169,9 @@ def search_stream(keyword, sources):
                     download_url=item.get('download_url') or '',
                     default_download_headers=item.get('headers') or {'User-Agent': 'Mozilla/5.0'},
                     default_download_cookies={},
+                    search_keyword=item.get('keyword') or keyword,
+                    source_index=item.get('source_index') or 1,
+                    song_id=item.get('song_id') or '',
                 )
                 token = REGISTRY.add(song, source)
                 emit('result', _track_payload(song, token))
@@ -196,7 +229,11 @@ def run_download(download_id, token):
         _set_dl(download_id, status='error', message='曲目已过期，请重新搜索')
         return
     song = entry['song_info']
-    url = getattr(song, 'download_url', None)
+    try:
+        url = _resolve_entry(entry)
+    except Exception as err:
+        _set_dl(download_id, status='error', message='获取播放地址失败：' + str(err))
+        return
     if not isinstance(url, str) or not url.startswith('http'):
         _set_dl(download_id, status='error', message='该曲目没有可用的下载地址')
         return
@@ -329,7 +366,10 @@ def api_stream(token):
     if not entry:
         return 'expired', 404
     song = entry['song_info']
-    url = getattr(song, 'download_url', None)
+    try:
+        url = _resolve_entry(entry)
+    except Exception as err:
+        return f'playback URL resolution failed: {err}', 502
     if not isinstance(url, str) or not url.startswith('http'):
         return 'no audio url', 404
 
