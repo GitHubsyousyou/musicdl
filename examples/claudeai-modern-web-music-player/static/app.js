@@ -158,6 +158,9 @@ function addRow(t) {
     catch { toast('复制失败，请检查系统剪贴板权限'); }
   };
   li.querySelector('.album-link').onclick = (e) => { e.stopPropagation(); if (t.album) openAlbum(t); };
+  li.querySelector('.r-cover').style.cursor = t.album ? 'pointer' : 'default';
+  li.querySelector('.r-cover').title = t.album ? '打开专辑详情' : '';
+  li.querySelector('.r-cover').onclick = () => { if (t.album) openAlbum(t); };
   li.querySelector('.a-play').onclick = (e) => { e.stopPropagation(); play(t.token); };
   li.querySelector('.a-dl').onclick = (e) => { e.stopPropagation(); startDownload(t.token, e.currentTarget); };
   li.ondblclick = () => play(t.token);
