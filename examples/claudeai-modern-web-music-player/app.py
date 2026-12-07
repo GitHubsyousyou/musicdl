@@ -72,29 +72,39 @@ class ClientManager:
         self._mc = None
 
     def _build(self):
-    cfg = {
-        s: {
-            'search_size_per_source': SEARCH_SIZE_PER_SOURCE,
-            'disable_print': True
+        cfg = {
+            s: {
+                'search_size_per_source': SEARCH_SIZE_PER_SOURCE,
+                'disable_print': True
+            }
+            for s in SUPPORTED_SOURCES
         }
-        for s in SUPPORTED_SOURCES
-    }
 
-    cfg['GDStudioMusicClient'] = {
-        'search_size_per_source': SEARCH_SIZE_PER_SOURCE,
-        'disable_print': True,
-        'allowed_music_sources': [
-            'embeat', 'spotify', 'tencent', 'netease',
-            'kuwo', 'tidal', 'qobuz', 'joox',
-            'bilibili', 'apple', 'ytmusic'
-        ],
-        'host': 'music.gdstudio.xyz'
-    }
+        cfg['GDStudioMusicClient'] = {
+            'search_size_per_source': SEARCH_SIZE_PER_SOURCE,
+            'disable_print': True,
+            'allowed_music_sources': [
+                'embeat', 'spotify', 'tencent', 'netease',
+                'kuwo', 'tidal', 'qobuz', 'joox',
+                'bilibili', 'apple', 'ytmusic'
+            ],
+            'host': 'music.gdstudio.xyz'
+        }
 
-    return musicdl.MusicClient(
-        music_sources=list(SUPPORTED_SOURCES.keys()),
-        init_music_clients_cfg=cfg
-    )
+        return musicdl.MusicClient(
+            music_sources=list(SUPPORTED_SOURCES.keys()),
+            init_music_clients_cfg=cfg
+        )
+
+
+    def client(self, source):
+        if source not in SUPPORTED_SOURCES:
+            raise ValueError(f'Unsupported music source: {source}')
+        if self._mc is None:
+            with self._lock:
+                if self._mc is None:
+                    self._mc = self._build()
+        return self._mc.get_music_client(source)
 
 
 
