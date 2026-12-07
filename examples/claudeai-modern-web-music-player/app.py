@@ -521,6 +521,30 @@ def api_download_progress(download_id):
                     headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})
 
 
+@app.route('/api/reveal-file/<download_id>', methods=['POST'])
+def api_reveal_file(download_id):
+    rec = _get_dl(download_id)
+    path = rec.get('path') if rec and rec.get('status') == 'done' else None
+    if not path or not os.path.isfile(path):
+        return jsonify({'error': '下载文件不存在或尚未完成'}), 404
+    try:
+        path = os.path.abspath(path)
+        if os.path.commonpath([DOWNLOAD_DIR, path]) != os.path.abspath(DOWNLOAD_DIR):
+            return jsonify({'error': '无效的文件路径'}), 400
+        if os.name == 'nt':
+            import subprocess
+            subprocess.Popen(['explorer.exe', f'/select,{path}'])
+        elif sys.platform == 'darwin':
+            import subprocess
+            subprocess.Popen(['open', '-R', path])
+        else:
+            import subprocess
+            subprocess.Popen(['xdg-open', os.path.dirname(path)])
+        return jsonify({'ok': True})
+    except Exception as err:
+        return jsonify({'error': str(err)}), 500
+
+
 @app.route('/api/file/<download_id>')
 def api_file(download_id):
     rec = _get_dl(download_id)
