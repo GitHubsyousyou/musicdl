@@ -56,6 +56,9 @@ body{display:grid;grid-template-rows:auto auto 1fr var(--player-h);height:100vh}
 .search button:hover{filter:brightness(1.08)}
 .search button:active{transform:scale(.96)}
 .search button:disabled{filter:grayscale(.4) brightness(.7);cursor:wait}
+.open-downloads-btn{flex-shrink:0;padding:11px 15px;border:1px solid var(--line-2);border-radius:10px;background:var(--ink-3);color:var(--text);font-size:13px;font-weight:500;white-space:nowrap;transition:all .15s}
+.open-downloads-btn:hover{background:var(--ink-4);border-color:rgba(255,180,107,.45)}
+.open-downloads-btn:disabled{opacity:.55;cursor:wait}
 
 /* ---------- sourcebar ---------- */
 .sourcebar{display:flex;align-items:center;gap:14px;padding:0 30px 16px;position:relative;z-index:3}
@@ -223,6 +226,8 @@ body{display:grid;grid-template-rows:auto auto 1fr var(--player-h);height:100vh}
   .results-head,.row{grid-template-columns:48px 1fr 56px 80px 84px}
   .np-right{display:none}
   .search button{padding:9px 16px}
+  .topbar{gap:12px;padding-left:16px;padding-right:16px}
+  .open-downloads-btn{padding:10px 11px;font-size:12px}
   .lyrics-panel,.dl-drawer{width:100%}
 }
 @media (prefers-reduced-motion:reduce){
