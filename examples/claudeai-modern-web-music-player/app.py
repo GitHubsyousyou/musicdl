@@ -36,12 +36,24 @@ os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 # All sources we expose. Only Migu is enabled by default (per requirement);
 # the others are one toggle away in the UI.
 SUPPORTED_SOURCES = {
-    'MiguMusicClient':    {'label': '咪咕音乐', 'short': 'Migu',    'default': True},
-    'NeteaseMusicClient': {'label': '网易云音乐', 'short': 'Netease', 'default': False},
-    'KuwoMusicClient':    {'label': '酷我音乐', 'short': 'Kuwo',    'default': False},
-    'QQMusicClient':      {'label': 'QQ音乐',   'short': 'QQ',      'default': False},
+    'MiguMusicClient': {'label': '咪咕音乐', 'short': 'Migu', 'default': True},
+    'NeteaseMusicClient': {'label': '网易云音乐', 'short': 'Netease', 'default': True},
+    'KuwoMusicClient': {'label': '酷我音乐', 'short': 'Kuwo', 'default': True},
+    'QQMusicClient': {'label': 'QQ音乐', 'short': 'QQ', 'default': True},
+    'KugouMusicClient': {'label': '酷狗音乐', 'short': 'Kugou', 'default': True},
+    'QianqianMusicClient': {'label': '千千音乐', 'short': 'Qianqian', 'default': True},
+    'BilibiliMusicClient': {'label': '哔哩哔哩', 'short': 'Bilibili', 'default': False},
+    'JooxMusicClient': {'label': 'JOOX', 'short': 'JOOX', 'default': False},
+    'SpotifyMusicClient': {'label': 'Spotify', 'short': 'Spotify', 'default': False},
+    'GDStudioMusicClient': {'label': '国际聚合音乐', 'short': 'GDStudio', 'default': False},
+    'SunoMusicClient': {'label': 'Suno', 'short': 'Suno', 'default': False},
+    'JamendoMusicClient': {'label': 'Jamendo', 'short': 'Jamendo', 'default': False},
+    'AudiusMusicClient': {'label': 'Audius', 'short': 'Audius', 'default': False},
+    'WikimediaCommonsMusicClient': {'label': 'Wikimedia', 'short': 'Wikimedia', 'default': False},
+    'FMAMusicClient': {'label': 'Free Music Archive', 'short': 'FMA', 'default': False},
 }
-SOURCE_ORDER = ['MiguMusicClient', 'NeteaseMusicClient', 'KuwoMusicClient', 'QQMusicClient']
+
+SOURCE_ORDER = list(SUPPORTED_SOURCES.keys())
 
 SEARCH_SIZE_PER_SOURCE = 8       # how many tracks to try to resolve per source
 PER_SOURCE_TIMEOUT = 35          # seconds before a hanging source is abandoned
@@ -60,16 +72,30 @@ class ClientManager:
         self._mc = None
 
     def _build(self):
-        cfg = {s: {'search_size_per_source': SEARCH_SIZE_PER_SOURCE, 'disable_print': True}
-               for s in SUPPORTED_SOURCES}
-        return musicdl.MusicClient(music_sources=list(SUPPORTED_SOURCES.keys()),
-                                   init_music_clients_cfg=cfg)
+    cfg = {
+        s: {
+            'search_size_per_source': SEARCH_SIZE_PER_SOURCE,
+            'disable_print': True
+        }
+        for s in SUPPORTED_SOURCES
+    }
 
-    def client(self, source):
-        with self._lock:
-            if self._mc is None:
-                self._mc = self._build()
-        return self._mc.music_clients[source]
+    cfg['GDStudioMusicClient'] = {
+        'search_size_per_source': SEARCH_SIZE_PER_SOURCE,
+        'disable_print': True,
+        'allowed_music_sources': [
+            'embeat', 'spotify', 'tencent', 'netease',
+            'kuwo', 'tidal', 'qobuz', 'joox',
+            'bilibili', 'apple', 'ytmusic'
+        ],
+        'host': 'music.gdstudio.xyz'
+    }
+
+    return musicdl.MusicClient(
+        music_sources=list(SUPPORTED_SOURCES.keys()),
+        init_music_clients_cfg=cfg
+    )
+
 
 
 MANAGER = ClientManager()
