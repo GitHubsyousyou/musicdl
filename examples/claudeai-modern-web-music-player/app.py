@@ -37,21 +37,44 @@ os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 # All sources we expose. Only Migu is enabled by default (per requirement);
 # the others are one toggle away in the UI.
 SUPPORTED_SOURCES = {
-    'MiguMusicClient': {'label': '咪咕音乐', 'short': 'Migu', 'default': True},
-    'NeteaseMusicClient': {'label': '网易云音乐', 'short': 'Netease', 'default': True},
-    'KuwoMusicClient': {'label': '酷我音乐', 'short': 'Kuwo', 'default': True},
-    'QQMusicClient': {'label': 'QQ音乐', 'short': 'QQ', 'default': True},
-    'KugouMusicClient': {'label': '酷狗音乐', 'short': 'Kugou', 'default': True},
-    'QianqianMusicClient': {'label': '千千音乐', 'short': 'Qianqian', 'default': True},
-    'BilibiliMusicClient': {'label': '哔哩哔哩', 'short': 'Bilibili', 'default': False},
-    'JooxMusicClient': {'label': 'JOOX', 'short': 'JOOX', 'default': False},
-    'SpotifyMusicClient': {'label': 'Spotify', 'short': 'Spotify', 'default': False},
-    'GDStudioMusicClient': {'label': '国际聚合音乐', 'short': 'GDStudio', 'default': False},
-    'SunoMusicClient': {'label': 'Suno', 'short': 'Suno', 'default': False},
-    'JamendoMusicClient': {'label': 'Jamendo', 'short': 'Jamendo', 'default': False},
-    'AudiusMusicClient': {'label': 'Audius', 'short': 'Audius', 'default': False},
-    'WikimediaCommonsMusicClient': {'label': 'Wikimedia', 'short': 'Wikimedia', 'default': False},
-    'FMAMusicClient': {'label': 'Free Music Archive', 'short': 'FMA', 'default': False},
+    # 中文主流平台
+    'MiguMusicClient': {'label': '咪咕音乐', 'short': 'Migu', 'default': True, 'group': 'cn'},
+    'NeteaseMusicClient': {'label': '网易云音乐', 'short': 'Netease', 'default': True, 'group': 'cn'},
+    'KuwoMusicClient': {'label': '酷我音乐', 'short': 'Kuwo', 'default': True, 'group': 'cn'},
+    'QQMusicClient': {'label': 'QQ音乐', 'short': 'QQ', 'default': True, 'group': 'cn'},
+    'KugouMusicClient': {'label': '酷狗音乐', 'short': 'Kugou', 'default': True, 'group': 'cn'},
+    'QianqianMusicClient': {'label': '千千音乐', 'short': 'Qianqian', 'default': True, 'group': 'cn'},
+    'BilibiliMusicClient': {'label': '哔哩哔哩', 'short': 'Bilibili', 'default': False, 'group': 'cn'},
+    'StreetVoiceMusicClient': {'label': 'StreetVoice', 'short': 'StreetVoice', 'default': False, 'group': 'cn'},
+    'FiveSingMusicClient': {'label': '5SING', 'short': 'FiveSing', 'default': False, 'group': 'cn'},
+    'SodaMusicClient': {'label': '汽水音乐', 'short': 'Soda', 'default': False, 'group': 'cn'},
+    'BodianMusicClient': {'label': '波点音乐', 'short': 'Bodian', 'default': False, 'group': 'cn'},
+    'MOOVMusicClient': {'label': 'MOOV', 'short': 'MOOV', 'default': False, 'group': 'global'},
+    # 国际平台
+    'JooxMusicClient': {'label': 'JOOX', 'short': 'JOOX', 'default': False, 'group': 'global'},
+    'SpotifyMusicClient': {'label': 'Spotify', 'short': 'Spotify', 'default': False, 'group': 'global'},
+    'YouTubeMusicClient': {'label': 'YouTube Music', 'short': 'YouTubeMusic', 'default': False, 'group': 'global'},
+    'AppleMusicClient': {'label': 'Apple Music', 'short': 'AppleMusic', 'default': False, 'group': 'global'},
+    'SoundCloudMusicClient': {'label': 'SoundCloud', 'short': 'SoundCloud', 'default': False, 'group': 'global'},
+    'DeezerMusicClient': {'label': 'Deezer', 'short': 'Deezer', 'default': False, 'group': 'global'},
+    'QobuzMusicClient': {'label': 'Qobuz', 'short': 'Qobuz', 'default': False, 'group': 'global'},
+    'TIDALMusicClient': {'label': 'TIDAL', 'short': 'TIDAL', 'default': False, 'group': 'global'},
+    'JioSaavnMusicClient': {'label': 'JioSaavn', 'short': 'JioSaavn', 'default': False, 'group': 'global'},
+    # 独立与免费音乐
+    'JamendoMusicClient': {'label': 'Jamendo', 'short': 'Jamendo', 'default': False, 'group': 'indie'},
+    'AudiusMusicClient': {'label': 'Audius', 'short': 'Audius', 'default': False, 'group': 'indie'},
+    'WikimediaCommonsMusicClient': {'label': 'Wikimedia', 'short': 'Wikimedia', 'default': False, 'group': 'indie'},
+    'FMAMusicClient': {'label': 'Free Music Archive', 'short': 'FMA', 'default': False, 'group': 'indie'},
+    'CCMixterMusicClient': {'label': 'ccMixter', 'short': 'ccMixter', 'default': False, 'group': 'indie'},
+    'OpenGameArtMusicClient': {'label': 'OpenGameArt', 'short': 'OpenGameArt', 'default': False, 'group': 'indie'},
+    # 聚合入口（依赖第三方服务）
+    'GDStudioMusicClient': {'label': 'GDStudio聚合', 'short': 'GDStudio', 'default': False, 'group': 'aggregate'},
+    'TuneHubMusicClient': {'label': 'TuneHub', 'short': 'TuneHub', 'default': False, 'group': 'aggregate'},
+    'MP3JuiceMusicClient': {'label': 'MP3Juice', 'short': 'MP3Juice', 'default': False, 'group': 'aggregate'},
+    'MyFreeMP3MusicClient': {'label': 'MyFreeMP3', 'short': 'MyFreeMP3', 'default': False, 'group': 'aggregate'},
+    'JBSouMusicClient': {'label': 'JBSou', 'short': 'JBSou', 'default': False, 'group': 'aggregate'},
+    'XiaoBaiMusicClient': {'label': '小白音乐', 'short': 'XiaoBai', 'default': False, 'group': 'aggregate'},
+    'SunoMusicClient': {'label': 'Suno', 'short': 'Suno', 'default': False, 'group': 'ai'},
 }
 
 SOURCE_ORDER = list(SUPPORTED_SOURCES.keys())
@@ -392,7 +415,7 @@ def static_files(fname):
 def api_sources():
     return jsonify([
         {'id': sid, 'label': SUPPORTED_SOURCES[sid]['label'],
-         'short': SUPPORTED_SOURCES[sid]['short'], 'default': SUPPORTED_SOURCES[sid]['default']}
+         'short': SUPPORTED_SOURCES[sid]['short'], 'default': SUPPORTED_SOURCES[sid]['default'], 'group': SUPPORTED_SOURCES[sid].get('group', 'other')}
         for sid in SOURCE_ORDER
     ])
 
