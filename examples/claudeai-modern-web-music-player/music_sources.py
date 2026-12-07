@@ -69,6 +69,7 @@ def _record(source, name, artist, album="", song_id="", url="", cover="", lyric=
     }
 
 
+
 def _netease(keyword, limit):
     rows = _json("https://api.qijieya.cn/meting/", {
         "type": "search", "id": keyword, "limit": limit, "server": "netease"
@@ -80,27 +81,43 @@ def _netease(keyword, limit):
         raw_url = row.get("url") or ""
         query = parse_qs(urlparse(raw_url).query)
         song_id = (query.get("id") or [""])[0]
-        # MusicSquare uses the search result URL directly when available.
-        results.append(_record("NeteaseMusicClient", row.get("name"), row.get("artist"),
+        results.append(_record(
+            "NeteaseMusicClient", _first(row, "name", "song_name", "title"),
+            _first(row, "artist", "singer", "singers"),
+            album=_first(row, "album", "album_name", "albumname"),
             song_id=song_id, url=raw_url if raw_url.startswith("http") else "",
-            cover=row.get("pic"), lyric=row.get("lyric") or "", ext=_ext(raw_url),
-            keyword=keyword, index=idx))
+            cover=_first(row, "pic", "cover", "cover_url", "album_pic", "album_img"),
+            lyric=_first(row, "lyric", "lrc"),
+            duration=_duration(_first(row, "time", "duration", "interval", "song_time")),
+            bitrate=_first(row, "bitrate", "kbps", "quality"),
+            file_size=_first(row, "file_size", "filesize", "size"),
+            ext=_ext(raw_url), keyword=keyword, index=idx))
     return [r for r in results if r["song_name"]]
 
-
 def _qq(keyword, limit):
-    rows = _json("https://tang.api.s01s.cn/music_open_api.php",
-                 {"msg": keyword, "type": "json"})
-    if isinstance(rows, dict):
-        rows = rows.get("data") if isinstance(rows.get("data"), list) else []
+    payload = _json("https://tang.api.s01s.cn/music_open_api.php",
+                    {"msg": keyword, "type": "json"})
+    rows = payload.get("data") if isinstance(payload, dict) else payload
     if not isinstance(rows, list):
         raise ValueError("QQ音乐搜索接口返回格式异常")
-    return [_record("QQMusicClient", row.get("song_title"), row.get("singer_name"),
-            song_id=row.get("song_mid") or row.get("mid") or "",
-            lyric=row.get("song_lyric") or "", keyword=keyword, index=idx)
-            for idx, row in enumerate(rows[:limit], 1)
-            if row.get("song_mid") or row.get("mid")]
-
+    results = []
+    for idx, row in enumerate(rows[:limit], 1):
+        sid = _first(row, "song_mid", "mid", "songmid", "songid", "song_id")
+        if not sid:
+            continue
+        results.append(_record(
+            "QQMusicClient",
+            _first(row, "song_title", "songname", "song_name", "name", "title"),
+            _first(row, "singer_name", "singer", "artist", "singers"),
+            album=_first(row, "album_name", "album", "album_title", "albumname"),
+            song_id=sid,
+            cover=_first(row, "album_pic", "album_img", "pic", "cover", "cover_url", "singer_pic"),
+            lyric=_first(row, "song_lyric", "lyric", "lrc"),
+            duration=_duration(_first(row, "duration", "interval", "song_time", "time")),
+            bitrate=_first(row, "bitrate", "kbps", "quality"),
+            file_size=_first(row, "file_size", "filesize", "size"),
+            keyword=keyword, index=idx))
+    return results
 
 def _kuwo(keyword, limit):
     payload = _json("https://oiapi.net/api/Kuwo/",
@@ -108,12 +125,23 @@ def _kuwo(keyword, limit):
     rows = payload.get("data") if isinstance(payload, dict) else None
     if not isinstance(rows, list):
         raise ValueError("酷我搜索接口返回格式异常")
-    return [_record("KuwoMusicClient", row.get("song"), row.get("singer"),
-            album=row.get("album"), song_id=row.get("rid"),
-            cover=row.get("picture") or "", keyword=keyword, index=idx)
-            for idx, row in enumerate(rows[:limit], 1) if row.get("rid")]
-
-
+    results = []
+    for idx, row in enumerate(rows[:limit], 1):
+        sid = _first(row, "rid", "id", "song_id")
+        if not sid:
+            continue
+        results.append(_record(
+            "KuwoMusicClient", _first(row, "song", "name", "songname", "title"),
+            _first(row, "singer", "artist", "singers"),
+            album=_first(row, "album", "album_name", "albumname"),
+            song_id=sid,
+            cover=_first(row, "picture", "pic", "cover", "cover_url", "albumpic"),
+            lyric=_first(row, "lyric", "lrc", "lyrics"),
+            duration=_duration(_first(row, "duration", "time", "song_time", "interval")),
+            bitrate=_first(row, "bitrate", "kbps", "format", "quality"),
+            file_size=_first(row, "file_size", "filesize", "size"),
+            keyword=keyword, index=idx))
+    return results
 def _joox(keyword, limit):
     payload = _json("https://apicx.asia/api/joox_music", {
         "msg": keyword, "token": JOOX_TOKEN, "br": JOOX_BR
