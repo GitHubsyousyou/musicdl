@@ -24,7 +24,8 @@ from concurrent.futures import ThreadPoolExecutor
 import requests
 from flask import Flask, request, Response, jsonify, send_from_directory, stream_with_context
 
-from musicdl import musicdl
+from types import SimpleNamespace
+from music_sources import search_source
 
 
 # ---------------------------------------------------------------------------
@@ -38,44 +39,10 @@ os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 # Broad source catalog. Six mainstream Chinese sources are enabled by default;
 # optional international, indie, aggregator and AI sources can be selected in the UI.
 SUPPORTED_SOURCES = {
-    # 中文主流平台
-    'MiguMusicClient': {'label': '咪咕音乐', 'short': 'Migu', 'default': True, 'group': 'cn'},
     'NeteaseMusicClient': {'label': '网易云音乐', 'short': 'Netease', 'default': True, 'group': 'cn'},
-    'KuwoMusicClient': {'label': '酷我音乐', 'short': 'Kuwo', 'default': True, 'group': 'cn'},
     'QQMusicClient': {'label': 'QQ音乐', 'short': 'QQ', 'default': True, 'group': 'cn'},
-    'KugouMusicClient': {'label': '酷狗音乐', 'short': 'Kugou', 'default': True, 'group': 'cn'},
-    'QianqianMusicClient': {'label': '千千音乐', 'short': 'Qianqian', 'default': True, 'group': 'cn'},
-    'BilibiliMusicClient': {'label': '哔哩哔哩', 'short': 'Bilibili', 'default': False, 'group': 'cn'},
-    'StreetVoiceMusicClient': {'label': 'StreetVoice', 'short': 'StreetVoice', 'default': False, 'group': 'cn'},
-    'FiveSingMusicClient': {'label': '5SING', 'short': 'FiveSing', 'default': False, 'group': 'cn'},
-    'SodaMusicClient': {'label': '汽水音乐', 'short': 'Soda', 'default': False, 'group': 'cn'},
-    'BodianMusicClient': {'label': '波点音乐', 'short': 'Bodian', 'default': False, 'group': 'cn'},
-    'MOOVMusicClient': {'label': 'MOOV', 'short': 'MOOV', 'default': False, 'group': 'global'},
-    # 国际平台
-    'JooxMusicClient': {'label': 'JOOX', 'short': 'JOOX', 'default': False, 'group': 'global'},
-    'SpotifyMusicClient': {'label': 'Spotify', 'short': 'Spotify', 'default': False, 'group': 'global'},
-    'YouTubeMusicClient': {'label': 'YouTube Music', 'short': 'YouTubeMusic', 'default': False, 'group': 'global'},
-    'AppleMusicClient': {'label': 'Apple Music', 'short': 'AppleMusic', 'default': False, 'group': 'global'},
-    'SoundCloudMusicClient': {'label': 'SoundCloud', 'short': 'SoundCloud', 'default': False, 'group': 'global'},
-    'DeezerMusicClient': {'label': 'Deezer', 'short': 'Deezer', 'default': False, 'group': 'global'},
-    'QobuzMusicClient': {'label': 'Qobuz', 'short': 'Qobuz', 'default': False, 'group': 'global'},
-    'TIDALMusicClient': {'label': 'TIDAL', 'short': 'TIDAL', 'default': False, 'group': 'global'},
-    'JioSaavnMusicClient': {'label': 'JioSaavn', 'short': 'JioSaavn', 'default': False, 'group': 'global'},
-    # 独立与免费音乐
-    'JamendoMusicClient': {'label': 'Jamendo', 'short': 'Jamendo', 'default': False, 'group': 'indie'},
-    'AudiusMusicClient': {'label': 'Audius', 'short': 'Audius', 'default': False, 'group': 'indie'},
-    'WikimediaCommonsMusicClient': {'label': 'Wikimedia', 'short': 'Wikimedia', 'default': False, 'group': 'indie'},
-    'FMAMusicClient': {'label': 'Free Music Archive', 'short': 'FMA', 'default': False, 'group': 'indie'},
-    'CCMixterMusicClient': {'label': 'ccMixter', 'short': 'ccMixter', 'default': False, 'group': 'indie'},
-    'OpenGameArtMusicClient': {'label': 'OpenGameArt', 'short': 'OpenGameArt', 'default': False, 'group': 'indie'},
-    # 聚合入口（依赖第三方服务）
-    'GDStudioMusicClient': {'label': 'GDStudio聚合', 'short': 'GDStudio', 'default': False, 'group': 'aggregate'},
-    'TuneHubMusicClient': {'label': 'TuneHub', 'short': 'TuneHub', 'default': False, 'group': 'aggregate'},
-    'MP3JuiceMusicClient': {'label': 'MP3Juice', 'short': 'MP3Juice', 'default': False, 'group': 'aggregate'},
-    'MyFreeMP3MusicClient': {'label': 'MyFreeMP3', 'short': 'MyFreeMP3', 'default': False, 'group': 'aggregate'},
-    'JBSouMusicClient': {'label': 'JBSou', 'short': 'JBSou', 'default': False, 'group': 'aggregate'},
-    'XiaoBaiMusicClient': {'label': '小白音乐', 'short': 'XiaoBai', 'default': False, 'group': 'aggregate'},
-    'SunoMusicClient': {'label': 'Suno', 'short': 'Suno', 'default': False, 'group': 'ai'},
+    'KuwoMusicClient': {'label': '酷我音乐', 'short': 'Kuwo', 'default': True, 'group': 'cn'},
+    'JooxMusicClient': {'label': 'JOOX', 'short': 'JOOX', 'default': True, 'group': 'global'},
 }
 
 SOURCE_ORDER = list(SUPPORTED_SOURCES.keys())
@@ -148,11 +115,8 @@ class TrackRegistry:
 
     def add(self, song_info, source):
         token = uuid.uuid4().hex[:16]
-        client = MANAGER.client(source)
-        headers = dict(getattr(client, 'default_download_headers', {}) or {})
-        headers.update(dict(getattr(song_info, 'default_download_headers', {}) or {}))
-        cookies = dict(getattr(client, 'default_download_cookies', {}) or {})
-        cookies.update(dict(getattr(song_info, 'default_download_cookies', {}) or {}))
+        headers = dict(getattr(song_info, 'default_download_headers', {}) or {})
+        cookies = dict(getattr(song_info, 'default_download_cookies', {}) or {})
         with self._lock:
             self._tracks[token] = {
                 'song_info': song_info,
@@ -180,22 +144,21 @@ class _NullProgress:
 
 
 def _track_payload(song_info, token):
-    '''Serialize a SongInfo into the minimal JSON the frontend needs.'''
     def s(v):
         return '' if v is None else str(v)
-    ext = s(song_info.ext).lower().lstrip('.')
+    ext = s(getattr(song_info, 'ext', 'mp3')).lower().lstrip('.') or 'mp3'
     return {
         'token': token,
         'source': SUPPORTED_SOURCES.get(s(song_info.source), {}).get('short', s(song_info.source)),
         'source_label': SUPPORTED_SOURCES.get(s(song_info.source), {}).get('label', s(song_info.source)),
-        'song_name': s(song_info.song_name) or '未知曲目',
-        'singers': s(song_info.singers) or '未知艺人',
-        'album': s(song_info.album),
+        'song_name': s(getattr(song_info, 'song_name', '')) or '未知曲目',
+        'singers': s(getattr(song_info, 'singers', '')) or '未知艺人',
+        'album': s(getattr(song_info, 'album', '')),
         'ext': ext,
-        'bitrate': s(getattr(song_info, 'bitrate', None) or getattr(song_info, 'bit_rate', None) or getattr(song_info, 'kbps', None)),
-        'file_size': s(song_info.file_size),
-        'duration': s(song_info.duration),
-        'cover_url': s(song_info.cover_url),
+        'bitrate': s(getattr(song_info, 'bitrate', '')),
+        'file_size': s(getattr(song_info, 'file_size', '')),
+        'duration': s(getattr(song_info, 'duration', '')),
+        'cover_url': s(getattr(song_info, 'cover_url', '')),
         'has_lyric': bool(getattr(song_info, 'lyric', None)),
         'lossless': ext in {'flac', 'wav', 'ape', 'alac'},
     }
@@ -205,76 +168,64 @@ def _track_payload(song_info, token):
 # streaming search: drive musicdl per result, emit each track as it resolves
 # ---------------------------------------------------------------------------
 def search_stream(keyword, sources):
-    '''Yield each resolved result immediately while limiting source-level concurrency.'''
+    '''Search the four providers used by MusicSquare and stream normalized results.'''
     out = queue.Queue()
-    seen_identifiers = set()
+    seen = set()
     seen_lock = threading.Lock()
 
     def emit(event, data):
-        out.put(f'event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n')
+        out.put(f'event: {event}\\ndata: {json.dumps(data, ensure_ascii=False)}\\n\\n')
 
     def run_source(source):
         label = SUPPORTED_SOURCES[source]['label']
         emit('source_start', {'source': source, 'label': label})
         try:
-            client = MANAGER.client(source)
-            progress = _NullProgress()
-            log_path = getattr(getattr(client, 'logger_handle', None), 'log_file_path', None)
-            try:
-                search_urls = client._constructsearchurls(keyword=keyword, rule={}, request_overrides={})
-            except Exception as err:
-                emit('source_error', {'source': source, 'label': label, 'message': '生成搜索地址失败：' + str(err)})
-                return
-            if not search_urls:
-                emit('source_error', {'source': source, 'label': label, 'message': '音乐源没有生成任何搜索地址'})
-                return
-            buckets = [[] for _ in search_urls]
-            errors = []
-            error_lock = threading.Lock()
-            threads = []
-            for i, url in enumerate(search_urls):
-                t = threading.Thread(
-                    target=_safe_search,
-                    args=(client, keyword, url, buckets[i], progress, errors, error_lock),
-                    daemon=True,
-                )
-                t.start()
-                threads.append(t)
-
-            deadline = time.time() + PER_SOURCE_TIMEOUT
-            cursors = [0] * len(buckets)
+            results = search_source(source, keyword, limit=10)
             count = 0
-            while True:
-                count += _drain(buckets, cursors, source, seen_identifiers, seen_lock, emit)
-                alive = any(t.is_alive() for t in threads)
-                if not alive or time.time() > deadline:
-                    break
-                time.sleep(0.12)
-            count += _drain(buckets, cursors, source, seen_identifiers, seen_lock, emit)
-            timed_out = any(t.is_alive() for t in threads)
-            raw_count = sum(len(bucket) for bucket in buckets)
-            log_errors = _read_source_log_errors(log_path, source)
-            details = (errors + log_errors)[-4:]
+            for item in results:
+                key = (source, item.get('song_id') or item.get('song_name'), item.get('singers'))
+                with seen_lock:
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                song = SimpleNamespace(
+                    source=source,
+                    song_name=item.get('song_name') or '未知曲目',
+                    singers=item.get('singers') or '未知艺人',
+                    album=item.get('album') or '',
+                    ext=item.get('ext') or 'mp3',
+                    bitrate=item.get('bitrate') or '',
+                    file_size=item.get('file_size') or '',
+                    file_size_bytes=item.get('file_size_bytes') or 0,
+                    duration=item.get('duration') or '',
+                    cover_url=item.get('cover_url') or '',
+                    lyric=item.get('lyric') or '',
+                    download_url=item.get('download_url') or '',
+                    default_download_headers=item.get('headers') or {'User-Agent': 'Mozilla/5.0'},
+                    default_download_cookies={},
+                )
+                token = REGISTRY.add(song, source)
+                emit('result', _track_payload(song, token))
+                count += 1
             emit('source_done', {
                 'source': source, 'label': label, 'count': count,
-                'raw_count': raw_count, 'url_count': len(search_urls),
-                'timed_out': timed_out, 'errors': details
+                'raw_count': len(results), 'url_count': 1,
+                'timed_out': False, 'errors': [] if count else ['接口未返回可用歌曲或播放地址']
             })
         except Exception as err:
-            emit('source_error', {'source': source, 'label': label, 'message': str(err)})
+            emit('source_error', {'source': source, 'label': label,
+                                  'message': f'{type(err).__name__}: {err}'})
 
     valid = [s for s in SOURCE_ORDER if s in sources]
     if not valid:
-        yield 'event: done\ndata: {"count": 0}\n\n'
+        yield 'event: done\\ndata: {"count": 0}\\n\\n'
         return
-
-    # Avoid creating dozens of simultaneous source threads when the user selects all.
-    with ThreadPoolExecutor(max_workers=min(8, len(valid))) as pool:
+    with ThreadPoolExecutor(max_workers=min(4, len(valid))) as pool:
         futures = [pool.submit(run_source, source) for source in valid]
         total = 0
         while True:
             try:
-                msg = out.get(timeout=0.25)
+                msg = out.get(timeout=0.2)
                 if msg.startswith('event: result'):
                     total += 1
                 yield msg
@@ -288,71 +239,7 @@ def search_stream(keyword, sources):
             if msg.startswith('event: result'):
                 total += 1
             yield msg
-    yield f'event: done\ndata: {{"count": {total}}}\n\n'
-
-
-def _safe_search(client, keyword, url, bucket, progress, errors=None, error_lock=None):
-    try:
-        client._search(keyword=keyword, search_url=url, request_overrides={},
-                song_infos=bucket, progress=progress)
-    except Exception as err:
-        if errors is not None:
-            message = f'{type(err).__name__}: {err}'
-            if error_lock:
-                with error_lock:
-                    errors.append(message)
-            else:
-                errors.append(message)
-
-
-def _read_source_log_errors(log_path, source):
-    '''Read recent musicdl errors for one source without exposing request URLs.'''
-    if not log_path or not os.path.isfile(log_path):
-        return []
-    try:
-        with open(log_path, 'r', encoding='utf-8', errors='replace') as fp:
-            lines = fp.readlines()[-800:]
-        found = []
-        for line in lines:
-            if source not in line or 'Error:' not in line:
-                continue
-            message = line.split('Error:', 1)[1].strip()
-            message = message.split(')', 1)[0].strip()
-            if message and message not in found:
-                found.append(message[:240])
-        return found[-4:]
-    except Exception:
-        return []
-
-
-def _drain(buckets, cursors, source, seen, lock, emit):
-    '''Emit every newly-appeared track across all page buckets; dedup by id.'''
-    emitted = 0
-    for i, bucket in enumerate(buckets):
-        while cursors[i] < len(bucket):
-            song_info = bucket[cursors[i]]
-            cursors[i] += 1
-            try:
-                ident = getattr(song_info, 'identifier', None)
-                # IDs are only unique within a platform. Include source in the key;
-                # when a platform omits IDs, use track metadata instead of collapsing
-                # every missing ID into the same 'None' entry.
-                if ident not in (None, '', 'None'):
-                    dedup_key = (source, str(ident))
-                else:
-                    dedup_key = (source, str(getattr(song_info, 'song_name', '') or '').strip().casefold(),
-                                 str(getattr(song_info, 'singers', '') or '').strip().casefold(),
-                                 str(getattr(song_info, 'album', '') or '').strip().casefold())
-                with lock:
-                    if dedup_key in seen:
-                        continue
-                    seen.add(dedup_key)
-                token = REGISTRY.add(song_info, source)
-                emit('result', _track_payload(song_info, token))
-                emitted += 1
-            except Exception:
-                continue
-    return emitted
+    yield f'event: done\\ndata: {{"count": {total}}}\\n\\n'
 
 
 # ---------------------------------------------------------------------------
